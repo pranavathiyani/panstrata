@@ -1,0 +1,11 @@
+genome	ST	source	country	phenotype	MIC_meropenem
+Kp_ATCC43816	ST493	clinical	USA	Susceptible	0.06
+Kp_NDM5	ST147	clinical	India	XDR	32
+Kp_KPC3	ST258	clinical	USA	XDR	16
+Kp_OXA48	ST101	clinical	Turkey	XDR	8
+Kp_ST258	ST258	clinical	USA	XDR	32
+Kp_MGH78578	ST38	clinical	USA	MDR	0.5
+Kp_NTUH_K2044	ST23	clinical	Taiwan	Hypervirulent	0.06
+Kp_RJF999	ST23	clinical	China	Convergent	16
+Kp_NJST258	ST258	clinical	USA	XDR	32
+Kp_HS11286	ST11	clinical	China	XDR	16

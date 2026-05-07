@@ -1,0 +1,9 @@
+genome	ST	source	country	phenotype
+Sa_USA300	ST8	community	USA	MRSA
+Sa_USA400	ST1	community	USA	MRSA
+Sa_N315	ST5	hospital	Japan	MRSA
+Sa_Mu50	ST5	hospital	Japan	VISA
+Sa_VRSA1	ST5	hospital	USA	VRSA
+Sa_NCTC8325	ST8	reference	UK	MSSA
+Sa_RN4220	ST8	laboratory	USA	MSSA
+Sa_MRSA252	ST36	hospital	UK	MRSA

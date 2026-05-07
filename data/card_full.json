@@ -1,0 +1,7 @@
+{
+  "_comment": "Placeholder for the full CARD prevalence index subset. To be populated in v2.1 from a full CARD download. The ESKAPE-curated subset (card_eskape.json) is the default and covers all examples in this release.",
+  "version": "CARD-3.2.9-PanStrata-full-pending",
+  "source": "https://card.mcmaster.ca",
+  "snapshot_date": null,
+  "genes": {}
+}

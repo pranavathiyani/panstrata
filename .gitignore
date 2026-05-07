@@ -1,0 +1,30 @@
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python (in case docs use any tooling)
+__pycache__/
+*.pyc
+.venv/
+env/
+
+# Node (if we add tooling later)
+node_modules/
+package-lock.json
+
+# Local / scratch
+*.local
+scratch/
+*.bak
+
+# Build artifacts
+dist/
+build/

@@ -1,0 +1,9 @@
+genome	ST	source	country	phenotype
+Ng_FA1090	ST1901	clinical	USA	Reference
+Ng_WHO_F	ST15006	clinical	Sweden	Susceptible
+Ng_WHO_K	ST1893	clinical	Norway	MDR
+Ng_WHO_L	ST7363	clinical	France	XDR
+Ng_WHO_M	ST7827	clinical	UK	XDR
+Ng_WHO_N	ST10314	clinical	Japan	XDR
+Ng_WHO_O	ST7363	clinical	Australia	XDR
+Ng_WHO_P	ST15006	clinical	Argentina	XDR
