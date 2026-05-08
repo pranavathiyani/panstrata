@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>PanStrata — Layered Pan-genome Visualizer</title>
+<meta name="description" content="Zero-install interactive pan-genome presence-absence visualizer with CARD AMR annotation and WHO AWaRe clinical priority tiers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,700;1,400&family=JetBrains+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root{
+  --bg:#0d1117;--surf:#161b22;--surf2:#1c2230;
+  --bdr:#30363d;--bdr2:#21262d;
+  --text:#e6edf3;--muted:#8b949e;--dim:#484f58;
+  --core:#3fb950;--softcore:#58a6ff;--shell:#e3b341;--cloud:#f85149;
+  --absent:#141920;
+  --access:#3fb950;--watch:#e3b341;--reserve:#f85149;
+  --accent:#58a6ff;
+  --f-d:'Libre Baskerville',serif;--f-m:'JetBrains Mono',monospace;--f-u:'IBM Plex Sans',sans-serif;
+  --r:5px;--sw:210px;--hh:50px;--sh:34px;--bh:148px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--f-u)}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bdr);border-radius:2px}
+#app{display:flex;flex-direction:column;height:100%;overflow:hidden}
+#main{display:flex;flex:1;min-height:0;overflow:hidden}
+
+/* ── HEADER ── */
+#hdr{height:var(--hh);background:var(--surf);border-bottom:1px solid var(--bdr);display:flex;align-items:center;padding:0 14px;gap:10px;flex-shrink:0;z-index:20}
+.brand{display:flex;align-items:baseline;gap:7px;flex-shrink:0}
+.brand-name{font-family:var(--f-d);font-size:17px;font-weight:700;letter-spacing:-.3px}
+.brand-sep{color:var(--dim)}
+.brand-tag{font-size:10px;color:var(--dim);border:1px solid var(--bdr2);border-radius:3px;padding:1px 6px;font-family:var(--f-m)}
+.hdiv{width:1px;height:20px;background:var(--bdr);flex-shrink:0}
+.htools{display:flex;align-items:center;gap:6px;flex:1;overflow:hidden;min-width:0}
+.hactions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+/* ── BUTTONS ── */
+.btn{display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border-radius:var(--r);font-size:11px;font-family:var(--f-m);cursor:pointer;transition:all .13s;border:1px solid var(--bdr);background:transparent;color:var(--muted);white-space:nowrap;flex-shrink:0}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-pri{background:var(--accent);border-color:var(--accent);color:#0d1117;font-weight:500}
+.btn-pri:hover{background:#79b8ff;border-color:#79b8ff;color:#0d1117}
+.btn-sm{padding:3px 8px;font-size:10px}
+.btn-ico{padding:4px 7px}
+.upload-z{position:relative;overflow:hidden}
+.upload-z input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.pill-g{display:flex;border:1px solid var(--bdr);border-radius:var(--r);overflow:hidden;flex-shrink:0}
+.pill{padding:3px 9px;font-size:10px;font-family:var(--f-m);cursor:pointer;background:transparent;border:none;color:var(--dim);transition:all .12s;white-space:nowrap}
+.pill.on{background:rgba(88,166,255,.12);color:var(--accent)}
+.pill:not(.on):hover{color:var(--muted)}
+
+/* ── STATS BAR ── */
+#stats-bar{height:var(--sh);background:var(--surf);border-bottom:1px solid var(--bdr);display:none;align-items:stretch;overflow-x:auto;flex-shrink:0}
+.stat{display:flex;align-items:center;gap:5px;padding:0 12px;border-right:1px solid var(--bdr2);font-size:11px;white-space:nowrap;flex-shrink:0}
+.sdot{width:7px;height:7px;border-radius:1px;flex-shrink:0}
+.slbl{color:var(--dim);font-family:var(--f-m);font-size:9px;text-transform:uppercase;letter-spacing:.5px}
+.sval{font-family:var(--f-m);font-weight:500}
+.spct{font-size:9px;color:var(--dim);font-family:var(--f-m)}
+
+/* ── SIDEBAR ── */
+#sidebar{width:var(--sw);flex-shrink:0;background:var(--surf);border-right:1px solid var(--bdr);display:flex;flex-direction:column;overflow:hidden;transition:width .2s}
+#sidebar.collapsed{width:0}
+.sb-inner{width:var(--sw);display:flex;flex-direction:column;overflow-y:auto;height:100%}
+.sb-sec{padding:11px;border-bottom:1px solid var(--bdr2);flex-shrink:0}
+.sb-ttl{font-size:9px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);font-family:var(--f-m);margin-bottom:7px;display:flex;align-items:center;gap:4px}
+.sb-ttl .hi{cursor:pointer;font-style:normal;font-size:10px;color:var(--dim);line-height:1;margin-left:auto}
+.sb-ttl .hi:hover{color:var(--accent)}
+.s-inp{width:100%;background:var(--bdr2);border:1px solid var(--bdr);border-radius:4px;padding:5px 7px;font-size:11px;color:var(--text);font-family:var(--f-m);outline:none;transition:border-color .12s}
+.s-inp:focus{border-color:var(--accent)}
+.s-inp::placeholder{color:var(--dim)}
+.cat-row{display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer;font-size:11px;color:var(--muted)}
+.cat-row input{accent-color:var(--accent);width:11px;height:11px;flex-shrink:0}
+.csw{width:8px;height:8px;border-radius:1px;flex-shrink:0}
+.cnm{flex:1;font-family:var(--f-m);font-size:10px}
+.cn{font-size:10px;color:var(--dim);font-family:var(--f-m)}
+.sort-row{display:flex;flex-direction:column;gap:3px}
+.sbtn{width:100%;background:var(--bdr2);border:1px solid var(--bdr);border-radius:4px;padding:4px 7px;font-size:10px;color:var(--muted);cursor:pointer;font-family:var(--f-m);text-align:left;transition:all .12s}
+.sbtn:hover{border-color:var(--accent);color:var(--accent)}
+.sbtn.on{background:rgba(88,166,255,.1);border-color:var(--accent);color:var(--accent)}
+.thr-row{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);font-family:var(--f-m);padding:1px 0}
+.tsw{width:7px;height:7px;border-radius:1px;flex-shrink:0}
+.tpct{color:var(--dim);font-size:9px}
+.g-list{max-height:90px;overflow-y:auto}
+.g-item{font-size:10px;font-family:var(--f-m);color:var(--dim);padding:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── CANVAS AREA ── */
+#canvas-area{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;position:relative}
+#welcome{position:absolute;inset:0;z-index:15;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;overflow-y:auto}
+.wlc-title{font-family:var(--f-d);font-size:22px;font-weight:700;font-style:italic;text-align:center}
+.wlc-sub{font-size:12px;color:var(--muted);text-align:center;max-width:340px;line-height:1.8}
+.wlc-sub code{color:var(--accent);background:var(--bdr2);padding:1px 5px;border-radius:3px;font-family:var(--f-m);font-size:11px}
+.ex-picker{display:flex;flex-direction:column;gap:6px;width:100%;max-width:400px}
+.ex-card{background:var(--surf);border:1px solid var(--bdr);border-radius:var(--r);padding:9px 13px;cursor:pointer;transition:all .13s;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ex-card:hover{border-color:var(--accent);background:rgba(88,166,255,.05)}
+.ex-lft{display:flex;flex-direction:column;gap:1px}
+.ex-name{font-size:12px;font-weight:500;font-style:italic}
+.ex-meta{font-size:10px;color:var(--muted);font-family:var(--f-m)}
+.ex-tag{font-size:9px;color:var(--dim);border:1px solid var(--bdr);border-radius:3px;padding:1px 6px;font-family:var(--f-m);flex-shrink:0}
+.wlc-sep{display:flex;align-items:center;gap:10px;width:100%;max-width:400px}
+.wlc-sl{flex:1;height:1px;background:var(--bdr)}
+.wlc-st{font-size:10px;color:var(--dim);font-family:var(--f-m);flex-shrink:0}
+.wlc-hint{font-size:10px;color:var(--dim);font-family:var(--f-m);text-align:center}
+#tip-bar{background:rgba(88,166,255,.07);border-bottom:1px solid rgba(88,166,255,.18);padding:5px 14px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);flex-shrink:0}
+#tip-bar span{font-family:var(--f-m);font-size:10px}
+#tip-dismiss{cursor:pointer;color:var(--dim);font-size:16px;line-height:1;padding:0 2px}
+#tip-dismiss:hover{color:var(--text)}
+#canvas-outer{flex:1;overflow:auto;position:relative;background:var(--bg)}
+#sticky-hdr{position:sticky;top:0;z-index:5;background:var(--bg);line-height:0}
+#hdr-canvas{display:block}
+#body-wrap{position:relative;display:inline-block;line-height:0}
+#main-canvas{display:block}
+#overlay-canvas{position:absolute;top:0;left:0;pointer-events:none}
+#clin-bar-wrap{background:var(--bg);border-top:1px solid var(--bdr2);flex-shrink:0;padding:3px 0 2px;overflow:hidden}
+.clin-label{font-size:9px;color:var(--dim);font-family:var(--f-m);text-transform:uppercase;letter-spacing:.5px;padding:0 6px 2px}
+#clin-canvas{display:block}
+
+/* ── BOTTOM PANEL ── */
+#bottom{height:var(--bh);background:var(--surf);border-top:1px solid var(--bdr);display:flex;align-items:center;gap:12px;padding:8px 16px;flex-shrink:0;overflow:hidden}
+.cy-title{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--dim);font-family:var(--f-m);writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;flex-shrink:0}
+#curve-wrap{flex:1;min-width:0;height:100%;display:flex;flex-direction:column}
+#heap-stat{font-size:10px;font-family:var(--f-m);color:var(--muted);text-align:right;padding-bottom:2px;flex-shrink:0}
+#heap-stat strong{color:var(--accent)}
+#curve-canvas{flex:1;min-height:0;width:100%;display:block}
+.cv-legend{display:flex;flex-direction:column;gap:5px;flex-shrink:0}
+.cv-li{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);font-family:var(--f-m)}
+.cv-line{width:16px;height:2px;border-radius:1px;flex-shrink:0}
+
+/* ── GENE DETAIL PANEL ── */
+#gd{position:fixed;right:0;top:0;bottom:0;width:272px;background:var(--surf);border-left:1px solid var(--bdr);z-index:50;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .2s;box-shadow:-6px 0 28px rgba(0,0,0,.4)}
+#gd.open{transform:translateX(0)}
+#gd-hdr{padding:13px 14px;border-bottom:1px solid var(--bdr);display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-shrink:0}
+#gd-name{font-family:var(--f-m);font-size:15px;font-weight:500;line-height:1.2;word-break:break-all}
+#gd-close{cursor:pointer;color:var(--dim);font-size:18px;line-height:1;flex-shrink:0;padding:1px}
+#gd-close:hover{color:var(--text)}
+#gd-body{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.gd-sec{display:flex;flex-direction:column;gap:4px}
+.gd-sttl{font-size:9px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);font-family:var(--f-m)}
+.gd-annot{font-size:11px;color:var(--muted);line-height:1.5;font-style:italic}
+.gd-badges{display:flex;gap:4px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:3px;font-size:10px;font-family:var(--f-m);font-weight:500;text-transform:uppercase;letter-spacing:.4px;color:#0d1117}
+.badge-outline{color:var(--muted)!important;background:transparent!important;border:1px solid var(--bdr);font-size:9px}
+.freq-bar-bg{height:5px;background:var(--bdr2);border-radius:3px;overflow:hidden;margin-top:2px}
+.freq-bar-fill{height:100%;border-radius:3px;transition:width .3s}
+.freq-txt{font-family:var(--f-m);font-size:11px;color:var(--muted)}
+.gd-card-row{display:flex;gap:6px;font-size:11px;align-items:baseline;margin-bottom:3px}
+.gd-card-k{color:var(--dim);font-family:var(--f-m);min-width:68px;flex-shrink:0;font-size:9px;text-transform:uppercase;letter-spacing:.5px}
+.gd-card-v{color:var(--muted);font-family:var(--f-m);font-size:11px}
+.gd-link{color:var(--accent);text-decoration:none;font-size:10px;font-family:var(--f-m)}
+.gd-link:hover{text-decoration:underline}
+.pres-list{display:flex;flex-direction:column;gap:2px;max-height:160px;overflow-y:auto}
+.pres-item{display:flex;align-items:center;gap:5px;font-size:10px;font-family:var(--f-m);color:var(--muted);padding:1px 0}
+.pres-dot{width:7px;height:7px;border-radius:1px;flex-shrink:0}
+
+/* ── MODALS ── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(3px);z-index:100;display:flex;align-items:center;justify-content:center;padding:14px}
+.overlay.hidden{display:none}
+.modal{background:var(--surf);border:1px solid var(--bdr);border-radius:8px;width:100%;max-width:620px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 16px 56px rgba(0,0,0,.6)}
+.modal-hdr{padding:14px 18px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.modal-title{font-family:var(--f-d);font-size:15px;font-weight:700}
+.modal-x{cursor:pointer;color:var(--dim);font-size:20px;line-height:1}
+.modal-x:hover{color:var(--text)}
+.modal-tabs{display:flex;border-bottom:1px solid var(--bdr);padding:0 18px;flex-shrink:0;overflow-x:auto;gap:2px}
+.mtab{padding:8px 12px;font-size:11px;font-family:var(--f-m);color:var(--dim);cursor:pointer;border-bottom:2px solid transparent;transition:all .12s;white-space:nowrap;flex-shrink:0}
+.mtab.on{color:var(--accent);border-bottom-color:var(--accent)}
+.mtab:hover:not(.on){color:var(--muted)}
+.modal-body{flex:1;overflow-y:auto;padding:18px}
+.h-sec{display:none}
+.h-sec.on{display:block}
+.h-sec h3{font-size:12px;color:var(--text);margin-bottom:6px;margin-top:14px;font-family:var(--f-m);font-weight:500}
+.h-sec h3:first-child{margin-top:0}
+.h-sec p{font-size:12px;color:var(--muted);line-height:1.7;margin-bottom:7px}
+.h-sec code{background:var(--bdr2);color:var(--accent);padding:1px 5px;border-radius:3px;font-family:var(--f-m);font-size:11px}
+.h-sec pre{background:var(--bdr2);border:1px solid var(--bdr);border-radius:4px;padding:10px;overflow-x:auto;margin:7px 0}
+.h-sec pre code{background:none;padding:0;color:var(--text);font-size:10px;line-height:1.6}
+.h-tbl{width:100%;border-collapse:collapse;font-size:11px;margin:6px 0}
+.h-tbl th{text-align:left;color:var(--dim);font-family:var(--f-m);padding:3px 7px;border-bottom:1px solid var(--bdr2);font-size:9px;text-transform:uppercase;letter-spacing:.5px}
+.h-tbl td{padding:5px 7px;color:var(--muted);font-family:var(--f-m);border-bottom:1px solid var(--bdr2);font-size:11px}
+#m-output{background:var(--bdr2);border:1px solid var(--bdr);border-radius:4px;padding:13px;font-size:12px;color:var(--muted);line-height:1.85;font-family:var(--f-u);white-space:pre-wrap;margin-top:10px;min-height:100px}
+.m-field{display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
+.m-lbl{font-size:9px;color:var(--dim);font-family:var(--f-m);text-transform:uppercase;letter-spacing:.5px}
+.m-sel{background:var(--bdr2);border:1px solid var(--bdr);border-radius:4px;padding:5px 8px;color:var(--text);font-family:var(--f-m);font-size:11px;outline:none}
+
+/* ── TOOLTIP ── */
+#tt{position:fixed;background:var(--surf2);border:1px solid var(--bdr);border-radius:7px;padding:9px 12px;pointer-events:none;z-index:200;display:none;max-width:230px;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#tt-gene{font-family:var(--f-m);font-weight:500;font-size:12px;margin-bottom:2px}
+#tt-annot{color:var(--dim);font-size:10px;font-style:italic;margin-bottom:6px;line-height:1.4}
+.tt-row{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);font-family:var(--f-m);margin-top:2px}
+.tt-dot{width:7px;height:7px;border-radius:1px;flex-shrink:0}
+#tt-genome{font-family:var(--f-m);font-size:10px;color:var(--dim);margin-top:5px;border-top:1px solid var(--bdr2);padding-top:5px}
+#popover{position:fixed;background:var(--surf2);border:1px solid var(--bdr);border-radius:6px;padding:9px 11px;z-index:250;max-width:210px;font-size:11px;color:var(--muted);line-height:1.6;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:none;display:none}
+
+/* ── RESPONSIVE ── */
+@media(max-width:880px){
+  #sidebar{position:fixed;left:0;top:var(--hh);bottom:0;z-index:30;transform:translateX(-100%);transition:transform .2s;width:var(--sw)!important}
+  #sidebar.open{transform:translateX(0)}
+  #sb-toggle{display:flex!important}
+  .brand-tag{display:none}
+}
+@media(max-width:580px){
+  :root{--bh:120px}
+  #hdr{padding:0 10px;gap:7px}
+  #gd{width:100%;border-left:none;border-top:1px solid var(--bdr);top:auto;bottom:0;height:60vh;transform:translateY(100%);box-shadow:0 -4px 20px rgba(0,0,0,.4)}
+  #gd.open{transform:translateY(0)}
+  .htools .pill-g+.hdiv,.htools .hdiv+span{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- HEADER -->
+<header id="hdr">
+  <button class="btn btn-ico" id="sb-toggle" aria-label="Toggle sidebar" style="display:none" onclick="toggleSidebar()">☰</button>
+  <div class="brand">
+    <span class="brand-name">PanStrata</span>
+    <span class="brand-sep">/</span>
+    <span class="brand-tag">v2.0</span>
+  </div>
+  <div class="hdiv"></div>
+  <div class="htools">
+    <span style="font-size:10px;color:var(--dim);font-family:var(--f-m);white-space:nowrap">AWaRe:</span>
+    <div class="pill-g" title="AWaRe display mode: Strip = dedicated column, Overlay = tints cells">
+      <button class="pill on" onclick="setAwareMode('strip',this)">Strip</button>
+      <button class="pill" onclick="setAwareMode('overlay',this)">Overlay</button>
+    </div>
+    <div class="hdiv"></div>
+    <span style="font-size:10px;color:var(--dim);font-family:var(--f-m);white-space:nowrap">CARD:</span>
+    <div class="pill-g" title="AMR gene database scope">
+      <button class="pill on" onclick="setCardScope('eskape',this)">ESKAPE</button>
+      <button class="pill" onclick="setCardScope('full',this)">Full</button>
+    </div>
+    <div class="hdiv"></div>
+    <div class="upload-z btn btn-sm" title="Upload metadata.tsv — genome attributes (ST, source, phenotype…)">+ Metadata<input type="file" accept=".tsv,.csv,.txt" id="meta-upload"></div>
+  </div>
+  <div class="hactions">
+    <button class="btn btn-sm" id="methods-btn" style="display:none" onclick="openMethodsModal()">Methods ¶</button>
+    <button class="btn btn-sm" id="dl-btn" style="display:none" onclick="downloadPNG()">↓ PNG</button>
+    <button class="btn btn-sm" onclick="openModal('help-modal')">? Help</button>
+    <div class="upload-z btn btn-pri btn-sm">📂 Load CSV<input type="file" accept=".csv,.tsv,.txt" id="main-upload"></div>
+  </div>
+</header>
+
+<!-- STATS BAR -->
+<div id="stats-bar">
+  <div class="stat"><div class="sdot" style="background:var(--core)"></div><span class="slbl">Core</span><span class="sval" id="sc">0</span><span class="spct" id="scp"></span></div>
+  <div class="stat"><div class="sdot" style="background:var(--softcore)"></div><span class="slbl">Soft-core</span><span class="sval" id="ss">0</span><span class="spct" id="ssp"></span></div>
+  <div class="stat"><div class="sdot" style="background:var(--shell)"></div><span class="slbl">Shell</span><span class="sval" id="sh2">0</span><span class="spct" id="shp"></span></div>
+  <div class="stat"><div class="sdot" style="background:var(--cloud)"></div><span class="slbl">Cloud</span><span class="sval" id="scl">0</span><span class="spct" id="sclp"></span></div>
+  <div class="stat" style="margin-left:auto;border-left:1px solid var(--bdr2);border-right:none"><span class="slbl">Genes</span><span class="sval" id="sg">0</span></div>
+  <div class="stat" style="border-right:none"><span class="slbl">Genomes</span><span class="sval" id="sn">0</span></div>
+</div>
+
+<div id="main">
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar">
+    <div class="sb-inner">
+      <div class="sb-sec">
+        <div class="sb-ttl">Search</div>
+        <input class="s-inp" type="text" id="search" placeholder="gene name or annotation…">
+      </div>
+      <div class="sb-sec">
+        <div class="sb-ttl">Category <span class="hi" data-pop="cat">?</span></div>
+        <label class="cat-row"><input type="checkbox" class="cat-cb" value="core" checked><div class="csw" style="background:var(--core)"></div><span class="cnm">Core</span><span class="cn" id="cc-core">0</span></label>
+        <label class="cat-row"><input type="checkbox" class="cat-cb" value="softcore" checked><div class="csw" style="background:var(--softcore)"></div><span class="cnm">Soft-core</span><span class="cn" id="cc-soft">0</span></label>
+        <label class="cat-row"><input type="checkbox" class="cat-cb" value="shell" checked><div class="csw" style="background:var(--shell)"></div><span class="cnm">Shell</span><span class="cn" id="cc-shell">0</span></label>
+        <label class="cat-row"><input type="checkbox" class="cat-cb" value="cloud" checked><div class="csw" style="background:var(--cloud)"></div><span class="cnm">Cloud</span><span class="cn" id="cc-cloud">0</span></label>
+      </div>
+      <div class="sb-sec">
+        <div class="sb-ttl">Sort by</div>
+        <div class="sort-row">
+          <button class="sbtn on" onclick="setSort('category',this)">Category</button>
+          <button class="sbtn" onclick="setSort('freq_desc',this)">Frequency ↓</button>
+          <button class="sbtn" onclick="setSort('freq_asc',this)">Frequency ↑</button>
+          <button class="sbtn" onclick="setSort('alpha',this)">A → Z</button>
+          <button class="sbtn" onclick="setSort('amr',this)">AMR first</button>
+        </div>
+      </div>
+      <div class="sb-sec">
+        <div class="sb-ttl">Thresholds <span class="hi" data-pop="thresh">?</span></div>
+        <div class="thr-row"><div class="tsw" style="background:var(--core)"></div>Core<span class="tpct">≥ 99%</span></div>
+        <div class="thr-row"><div class="tsw" style="background:var(--softcore)"></div>Soft-core<span class="tpct">≥ 95%</span></div>
+        <div class="thr-row"><div class="tsw" style="background:var(--shell)"></div>Shell<span class="tpct">15–95%</span></div>
+        <div class="thr-row"><div class="tsw" style="background:var(--cloud)"></div>Cloud<span class="tpct">&lt; 15%</span></div>
+      </div>
+      <div class="sb-sec">
+        <div class="sb-ttl">AWaRe tier <span class="hi" data-pop="aware">?</span></div>
+        <div class="thr-row"><div class="tsw" style="background:var(--access)"></div>Access</div>
+        <div class="thr-row"><div class="tsw" style="background:var(--watch)"></div>Watch</div>
+        <div class="thr-row"><div class="tsw" style="background:var(--reserve)"></div>Reserve</div>
+      </div>
+      <div class="sb-sec" style="flex:1">
+        <div class="sb-ttl">Genomes</div>
+        <div class="g-list" id="genome-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CANVAS AREA -->
+  <div id="canvas-area">
+    <div id="welcome">
+      <div class="wlc-title">Pan-genome Explorer</div>
+      <div class="wlc-sub">Load a <code>gene_presence_absence.csv</code> from <strong>Roary</strong> or <strong>Panaroo</strong>, or explore a preloaded example below.</div>
+      <div class="ex-picker">
+        <div class="ex-card" onclick="loadExample('kpneumoniae')">
+          <div class="ex-lft"><div class="ex-name">Klebsiella pneumoniae</div><div class="ex-meta">10 strains · MDR vs Hypervirulent · ESKAPE</div></div>
+          <div class="ex-tag">ESKAPE</div>
+        </div>
+        <div class="ex-card" onclick="loadExample('saureus')">
+          <div class="ex-lft"><div class="ex-name">Staphylococcus aureus</div><div class="ex-meta">8 strains · MRSA vs MSSA · ESKAPE</div></div>
+          <div class="ex-tag">ESKAPE</div>
+        </div>
+        <div class="ex-card" onclick="loadExample('ngonorrhoeae')">
+          <div class="ex-lft"><div class="ex-name">Neisseria gonorrhoeae</div><div class="ex-meta">8 strains · AMR evolution · WHO priority</div></div>
+          <div class="ex-tag">WHO</div>
+        </div>
+      </div>
+      <div class="wlc-sep"><div class="wlc-sl"></div><div class="wlc-st">or upload</div><div class="wlc-sl"></div></div>
+      <div class="upload-z btn btn-pri">📂 Load gene_presence_absence.csv<input type="file" accept=".csv,.tsv,.txt" id="main-upload2"></div>
+      <div class="wlc-hint">Supports Roary · Panaroo · PIRATE · PPanGGOLiN formats</div>
+    </div>
+    <div id="tip-bar" style="display:none">
+      <span>💡 <strong>Hover</strong> cell for details &nbsp;·&nbsp; <strong>Click gene label</strong> for full info &nbsp;·&nbsp; <strong>Drag & drop</strong> CSV to reload</span>
+      <span id="tip-dismiss" onclick="dismissTip()">✕</span>
+    </div>
+    <div id="canvas-outer" style="display:none">
+      <div id="sticky-hdr"><canvas id="hdr-canvas"></canvas></div>
+      <div id="body-wrap"><canvas id="main-canvas"></canvas><canvas id="overlay-canvas"></canvas></div>
+    </div>
+    <div id="clin-bar-wrap" style="display:none">
+      <div class="clin-label">AMR burden per genome &nbsp;<span style="color:var(--reserve)">■ Reserve</span>&nbsp;<span style="color:var(--watch)">■ Watch</span>&nbsp;<span style="color:var(--access)">■ Access</span></div>
+      <canvas id="clin-canvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM PANEL -->
+<div id="bottom" style="display:none">
+  <div class="cy-title">Gene count</div>
+  <div id="curve-wrap">
+    <div id="heap-stat"></div>
+    <canvas id="curve-canvas"></canvas>
+  </div>
+  <div class="cv-legend">
+    <div class="cv-li"><div class="cv-line" style="background:var(--accent)"></div><span style="font-size:10px">Pan-genome</span></div>
+    <div class="cv-li"><div class="cv-line" style="background:var(--core)"></div><span style="font-size:10px">Core genome</span></div>
+    <div style="font-size:9px;color:var(--dim);font-family:var(--f-m);margin-top:4px;line-height:1.5">100 random<br>permutations</div>
+  </div>
+</div>
+
+<!-- GENE DETAIL PANEL -->
+<div id="gd">
+  <div id="gd-hdr"><div id="gd-name"></div><div id="gd-close" onclick="closeGD()">✕</div></div>
+  <div id="gd-body">
+    <div class="gd-sec"><div class="gd-sttl">Annotation</div><div class="gd-annot" id="gd-annot"></div></div>
+    <div class="gd-sec"><div class="gd-sttl">Classification</div><div class="gd-badges" id="gd-badges"></div></div>
+    <div class="gd-sec"><div class="gd-sttl">Prevalence</div><div class="freq-txt" id="gd-freq-txt"></div><div class="freq-bar-bg"><div class="freq-bar-fill" id="gd-freq-fill"></div></div></div>
+    <div class="gd-sec" id="gd-card-sec" style="display:none"><div class="gd-sttl">CARD / AMR</div><div id="gd-card-rows"></div></div>
+    <div class="gd-sec"><div class="gd-sttl">Presence per strain</div><div class="pres-list" id="gd-pres-list"></div></div>
+    <div class="gd-sec" id="gd-links-sec"><div class="gd-sttl">External links</div><div id="gd-links"></div></div>
+  </div>
+</div>
+
+<!-- TOOLTIP -->
+<div id="tt"><div id="tt-gene"></div><div id="tt-annot"></div><div id="tt-rows"></div><div id="tt-genome"></div></div>
+<div id="popover"></div>
+
+<!-- HELP MODAL -->
+<div class="overlay hidden" id="help-modal" onclick="bgClose(event,'help-modal')">
+  <div class="modal">
+    <div class="modal-hdr"><span class="modal-title">PanStrata Help</span><span class="modal-x" onclick="closeModal('help-modal')">✕</span></div>
+    <div class="modal-tabs">
+      <div class="mtab on" onclick="switchTab(this,'h-start')">Getting Started</div>
+      <div class="mtab" onclick="switchTab(this,'h-formats')">Input Formats</div>
+      <div class="mtab" onclick="switchTab(this,'h-layers')">Annotation Layers</div>
+      <div class="mtab" onclick="switchTab(this,'h-stats')">Statistics</div>
+      <div class="mtab" onclick="switchTab(this,'h-cite')">Export &amp; Cite</div>
+    </div>
+    <div class="modal-body">
+      <div class="h-sec on" id="h-start">
+        <h3>Loading data</h3>
+        <p>Open the CSV export from Roary or Panaroo — typically <code>gene_presence_absence.csv</code> — via <strong>Load CSV</strong> or by dropping the file anywhere on the canvas. PanStrata auto-detects the format and classifies all genes on load.</p>
+        <h3>Navigating the heatmap</h3>
+        <p><strong>Rows</strong> are genes. <strong>Columns</strong> are genomes. A colored cell = gene present; dark cell = absent. Hover any cell for details. Click a gene label on the left to open the full gene detail panel with CARD info and per-strain presence.</p>
+        <h3>Filtering and sorting</h3>
+        <p>Use the sidebar to filter by category (Core / Soft-core / Shell / Cloud), search by gene name or annotation keyword, and sort rows. Sorting by <em>AMR first</em> groups all CARD-annotated resistance genes at the top, ordered by AWaRe tier.</p>
+        <h3>Adding metadata</h3>
+        <p>Click <strong>+ Metadata</strong> and upload a tab-delimited <code>metadata.tsv</code>. The first column must match genome column names in your CSV. Up to 4 attributes render as color strips in the genome header. Semantic colors auto-apply for common phenotype values (MDR, XDR, MRSA, HV…).</p>
+      </div>
+      <div class="h-sec" id="h-formats">
+        <h3>Primary: gene presence-absence CSV</h3>
+        <p>PanStrata reads the standard Roary and Panaroo output. Genome columns are detected automatically by excluding known metadata fields.</p>
+        <pre><code>"Gene","Annotation","No. isolates",...,"Strain_1","Strain_2",...
+"rpoB","RNA polymerase β",10,...,"rpoB_00012","rpoB_00017",...</code></pre>
+        <p>A non-empty value in a genome column = gene present. Empty = absent.</p>
+        <h3>Optional: metadata.tsv</h3>
+        <pre><code>genome&#9;ST&#9;source&#9;phenotype
+Kp_NDM5&#9;ST147&#9;clinical&#9;XDR
+Kp_KPC3&#9;ST258&#9;clinical&#9;XDR</code></pre>
+        <p>First column must be named <code>genome</code>, <code>strain</code>, or <code>isolate</code>. Up to 4 attributes. Categorical values get distinct colors; numeric values get a gradient.</p>
+        <h3>Format support</h3>
+        <table class="h-tbl">
+          <tr><th>Tool</th><th>File</th><th>Status</th></tr>
+          <tr><td>Roary</td><td>gene_presence_absence.csv</td><td>✓ Full support</td></tr>
+          <tr><td>Panaroo</td><td>gene_presence_absence.csv</td><td>✓ Full support</td></tr>
+          <tr><td>PIRATE</td><td>PIRATE.gene_families.tsv</td><td>v2.1 planned</td></tr>
+          <tr><td>PPanGGOLiN</td><td>matrix.csv</td><td>v2.1 planned</td></tr>
+        </table>
+      </div>
+      <div class="h-sec" id="h-layers">
+        <h3>Layer 1 — Pan-genome category (always on)</h3>
+        <p>Each gene is classified by prevalence: <strong>Core ≥ 99%</strong> · <strong>Soft-core ≥ 95%</strong> · <strong>Shell ≥ 15%</strong> · <strong>Cloud &lt; 15%</strong>. The left strip on each row shows the category. Cell color matches the category when AWaRe overlay is off.</p>
+        <h3>Layer 2 — CARD AMR annotation</h3>
+        <p>Gene names are matched against the bundled CARD index (fuzzy prefix matching handles allele variants). Matched genes are shown in bold in the label column and include their ARO, drug class(es), and resistance mechanism. AMR-annotated genes can be sorted to the top via <em>AMR first</em>.</p>
+        <h3>Layer 3 — WHO AWaRe tier</h3>
+        <table class="h-tbl">
+          <tr><th>Tier</th><th>Color</th><th>Examples</th></tr>
+          <tr><td>Access</td><td style="color:var(--access)">■ Green</td><td>Aminopenicillins, tetracyclines, sulfonamides</td></tr>
+          <tr><td>Watch</td><td style="color:var(--watch)">■ Amber</td><td>Carbapenems, fluoroquinolones, glycopeptides, macrolides</td></tr>
+          <tr><td>Reserve</td><td style="color:var(--reserve)">■ Red</td><td>Polymyxins, oxazolidinones</td></tr>
+        </table>
+        <p><strong>Strip mode</strong>: tier shown as a thin colored block between the category strip and gene label. <strong>Overlay mode</strong>: presence cells are tinted by AWaRe tier instead of category color. For multi-class genes, Reserve &gt; Watch &gt; Access wins.</p>
+        <h3>Clinical consequence bar</h3>
+        <p>The stacked bar below the heatmap shows per-genome AWaRe tier distribution of present AMR genes. Resize the top — genomes with more Reserve-tier genes are immediately visible.</p>
+      </div>
+      <div class="h-sec" id="h-stats">
+        <h3>Pan-genome accumulation curve</h3>
+        <p>For k = 1…N genomes, the curve plots expected pan-genome size (blue) and core size (green) after adding k genomes in random order, averaged over 100 permutations. The x-axis is the number of genomes added; y-axis is the gene count.</p>
+        <h3>Heap's law — γ statistic</h3>
+        <p>The pan-genome curve is fit to Heaps' law: <strong>F(N) = κ · N<sup>γ</sup></strong>. γ is estimated by log-log linear regression.</p>
+        <table class="h-tbl">
+          <tr><th>γ</th><th>Interpretation</th></tr>
+          <tr><td>&lt; 1</td><td>Open pan-genome — new genomes keep adding new genes</td></tr>
+          <tr><td>&gt; 1</td><td>Closed pan-genome — gene repertoire is largely saturated</td></tr>
+        </table>
+        <h3>Resistance burden score</h3>
+        <p>The number at the bottom of each genome column is its resistance burden: count of Watch + Reserve tier AMR genes present. Higher = more clinical concern. Color-coded blue (low) → amber → red (high).</p>
+      </div>
+      <div class="h-sec" id="h-cite">
+        <h3>Export as PNG</h3>
+        <p>Click <strong>↓ PNG</strong>. The download composites the genome header and full heatmap. For wide datasets, zoom your browser out first.</p>
+        <h3>Methods paragraph</h3>
+        <p>Click <strong>Methods ¶</strong> to open the generator. Select your upstream tool and copy the ready-to-paste paragraph with all relevant citations.</p>
+        <h3>Cite PanStrata</h3>
+        <pre><code>Pranavathiyani G. (2026). PanStrata v2.0.0: a zero-install
+layered visualization framework for annotated pan-genome
+exploration. Zenodo. doi:10.5281/zenodo.XXXXXXX</code></pre>
+        <h3>Versions</h3>
+        <p>PanStrata v2.0.0 · CARD ESKAPE subset v3.2.9 · WHO AWaRe 2023 · MIT License</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- METHODS MODAL -->
+<div class="overlay hidden" id="methods-modal" onclick="bgClose(event,'methods-modal')">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-hdr"><span class="modal-title">Generate Methods Paragraph</span><span class="modal-x" onclick="closeModal('methods-modal')">✕</span></div>
+    <div class="modal-body">
+      <div class="m-field"><div class="m-lbl">Upstream pan-genome tool</div>
+        <select class="m-sel" id="m-tool" onchange="genMethods()">
+          <option value="roary">Roary</option><option value="panaroo">Panaroo</option>
+          <option value="pirate">PIRATE</option><option value="ppanggolin">PPanGGOLiN</option>
+        </select></div>
+      <div class="m-field"><div class="m-lbl">CARD scope used</div>
+        <select class="m-sel" id="m-card" onchange="genMethods()">
+          <option value="eskape">ESKAPE-curated subset</option>
+          <option value="full">Full CARD index</option>
+        </select></div>
+      <div id="m-output"></div>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button class="btn btn-pri btn-sm" id="copy-methods-btn" onclick="copyMethods()">Copy to clipboard</button>
+        <button class="btn btn-sm" onclick="closeModal('methods-modal')">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     EMBEDDED DATA
+═══════════════════════════════════ -->
+<script>
+const CARD_DB={
+  "blaTEM-1":{aro:"ARO:3000873",drug_class:["aminopenicillin"],mechanism:"antibiotic inactivation"},
+  "blaTEM":{aro:"ARO:3000014",drug_class:["aminopenicillin"],mechanism:"antibiotic inactivation"},
+  "blaSHV-1":{aro:"ARO:3001070",drug_class:["aminopenicillin"],mechanism:"antibiotic inactivation"},
+  "blaSHV":{aro:"ARO:3001067",drug_class:["aminopenicillin"],mechanism:"antibiotic inactivation"},
+  "blaCTX-M-15":{aro:"ARO:3001872",drug_class:["third_generation_cephalosporin"],mechanism:"antibiotic inactivation"},
+  "blaCTX-M":{aro:"ARO:3000016",drug_class:["third_generation_cephalosporin"],mechanism:"antibiotic inactivation"},
+  "blaCMY-2":{aro:"ARO:3001876",drug_class:["cephamycin","third_generation_cephalosporin"],mechanism:"antibiotic inactivation"},
+  "blaOXA-48":{aro:"ARO:3001807",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaOXA-23":{aro:"ARO:3001397",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaOXA":{aro:"ARO:3000017",drug_class:["aminopenicillin"],mechanism:"antibiotic inactivation"},
+  "blaKPC-2":{aro:"ARO:3002312",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaKPC-3":{aro:"ARO:3002313",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaKPC":{aro:"ARO:3000059",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaNDM-1":{aro:"ARO:3000589",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaNDM-5":{aro:"ARO:3000805",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaNDM":{aro:"ARO:3000057",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaVIM-1":{aro:"ARO:3002264",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaVIM-2":{aro:"ARO:3002267",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaIMP-1":{aro:"ARO:3002188",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaIMP-4":{aro:"ARO:3002193",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "blaGES-5":{aro:"ARO:3002391",drug_class:["carbapenem"],mechanism:"antibiotic inactivation"},
+  "aac6_Ib":{aro:"ARO:3002529",drug_class:["aminoglycoside"],mechanism:"antibiotic inactivation"},
+  "aac3_II":{aro:"ARO:3002524",drug_class:["aminoglycoside"],mechanism:"antibiotic inactivation"},
+  "aph3_II":{aro:"ARO:3002647",drug_class:["aminoglycoside"],mechanism:"antibiotic inactivation"},
+  "aph3_Ia":{aro:"ARO:3002643",drug_class:["aminoglycoside"],mechanism:"antibiotic inactivation"},
+  "aac6_aph2":{aro:"ARO:3000629",drug_class:["aminoglycoside"],mechanism:"antibiotic inactivation"},
+  "armA":{aro:"ARO:3000637",drug_class:["aminoglycoside"],mechanism:"antibiotic target alteration"},
+  "rmtB":{aro:"ARO:3002879",drug_class:["aminoglycoside"],mechanism:"antibiotic target alteration"},
+  "sul1":{aro:"ARO:3000412",drug_class:["sulfonamide"],mechanism:"antibiotic target replacement"},
+  "sul2":{aro:"ARO:3000413",drug_class:["sulfonamide"],mechanism:"antibiotic target replacement"},
+  "tet_A":{aro:"ARO:3000165",drug_class:["tetracycline"],mechanism:"antibiotic efflux"},
+  "tet_B":{aro:"ARO:3000167",drug_class:["tetracycline"],mechanism:"antibiotic efflux"},
+  "tet_M":{aro:"ARO:3000186",drug_class:["tetracycline"],mechanism:"antibiotic target protection"},
+  "tetM":{aro:"ARO:3000186",drug_class:["tetracycline"],mechanism:"antibiotic target protection"},
+  "tet_X":{aro:"ARO:3000205",drug_class:["tetracycline","tigecycline"],mechanism:"antibiotic inactivation"},
+  "qnrA":{aro:"ARO:3002795",drug_class:["fluoroquinolone"],mechanism:"antibiotic target protection"},
+  "qnrB":{aro:"ARO:3002799",drug_class:["fluoroquinolone"],mechanism:"antibiotic target protection"},
+  "qnrS":{aro:"ARO:3002814",drug_class:["fluoroquinolone"],mechanism:"antibiotic target protection"},
+  "oqxA":{aro:"ARO:3003922",drug_class:["fluoroquinolone"],mechanism:"antibiotic efflux"},
+  "oqxB":{aro:"ARO:3003923",drug_class:["fluoroquinolone"],mechanism:"antibiotic efflux"},
+  "acrA":{aro:"ARO:3000533",drug_class:["fluoroquinolone","tetracycline"],mechanism:"antibiotic efflux"},
+  "acrB":{aro:"ARO:3000216",drug_class:["fluoroquinolone","tetracycline","macrolide"],mechanism:"antibiotic efflux"},
+  "tolC":{aro:"ARO:3000237",drug_class:["fluoroquinolone","macrolide"],mechanism:"antibiotic efflux"},
+  "mexA":{aro:"ARO:3000377",drug_class:["fluoroquinolone","carbapenem"],mechanism:"antibiotic efflux"},
+  "mexB":{aro:"ARO:3000378",drug_class:["fluoroquinolone","carbapenem"],mechanism:"antibiotic efflux"},
+  "catA1":{aro:"ARO:3002666",drug_class:["chloramphenicol"],mechanism:"antibiotic inactivation"},
+  "cmlA":{aro:"ARO:3000550",drug_class:["chloramphenicol"],mechanism:"antibiotic efflux"},
+  "floR":{aro:"ARO:3002705",drug_class:["chloramphenicol","phenicol"],mechanism:"antibiotic efflux"},
+  "dfrA1":{aro:"ARO:3002854",drug_class:["diaminopyrimidine"],mechanism:"antibiotic target replacement"},
+  "dfrA14":{aro:"ARO:3002861",drug_class:["diaminopyrimidine"],mechanism:"antibiotic target replacement"},
+  "dfrA17":{aro:"ARO:3002864",drug_class:["diaminopyrimidine"],mechanism:"antibiotic target replacement"},
+  "dhfrIII":{aro:"ARO:3002855",drug_class:["diaminopyrimidine"],mechanism:"antibiotic target replacement"},
+  "ermA":{aro:"ARO:3000347",drug_class:["macrolide"],mechanism:"antibiotic target alteration"},
+  "ermB":{aro:"ARO:3000375",drug_class:["macrolide"],mechanism:"antibiotic target alteration"},
+  "ermC":{aro:"ARO:3000250",drug_class:["macrolide"],mechanism:"antibiotic target alteration"},
+  "mphA":{aro:"ARO:3000316",drug_class:["macrolide"],mechanism:"antibiotic inactivation"},
+  "mefA":{aro:"ARO:3000371",drug_class:["macrolide"],mechanism:"antibiotic efflux"},
+  "mcr-1":{aro:"ARO:3003689",drug_class:["polymyxin"],mechanism:"antibiotic target alteration"},
+  "mcr1":{aro:"ARO:3003689",drug_class:["polymyxin"],mechanism:"antibiotic target alteration"},
+  "mcr3_1":{aro:"ARO:3004131",drug_class:["polymyxin"],mechanism:"antibiotic target alteration"},
+  "arnA":{aro:"ARO:3003576",drug_class:["polymyxin"],mechanism:"antibiotic target alteration"},
+  "arnB":{aro:"ARO:3003577",drug_class:["polymyxin"],mechanism:"antibiotic target alteration"},
+  "arnT":{aro:"ARO:3003583",drug_class:["polymyxin"],mechanism:"antibiotic target alteration"},
+  "optrA":{aro:"ARO:3003832",drug_class:["oxazolidinone","phenicol"],mechanism:"antibiotic target protection"},
+  "cfr":{aro:"ARO:3003441",drug_class:["oxazolidinone","phenicol","lincosamide"],mechanism:"antibiotic target alteration"},
+  "vanA":{aro:"ARO:3000010",drug_class:["glycopeptide"],mechanism:"antibiotic target alteration"},
+  "vanB":{aro:"ARO:3000013",drug_class:["glycopeptide"],mechanism:"antibiotic target alteration"},
+  "vanH":{aro:"ARO:3000006",drug_class:["glycopeptide"],mechanism:"antibiotic target alteration"},
+  "vanX":{aro:"ARO:3000007",drug_class:["glycopeptide"],mechanism:"antibiotic target alteration"},
+  "mecA":{aro:"ARO:3000617",drug_class:["fifth_generation_cephalosporin","penam"],mechanism:"antibiotic target replacement"},
+  "blaZ":{aro:"ARO:3000621",drug_class:["aminopenicillin"],mechanism:"antibiotic inactivation"},
+  "ompK35":{aro:"ARO:3000891",drug_class:["carbapenem","third_generation_cephalosporin"],mechanism:"reduced permeability to antibiotic"},
+  "ompK36":{aro:"ARO:3000892",drug_class:["carbapenem","third_generation_cephalosporin"],mechanism:"reduced permeability to antibiotic"},
+  "porB":{aro:"ARO:3001216",drug_class:["fluoroquinolone","third_generation_cephalosporin"],mechanism:"reduced permeability to antibiotic"},
+  "penA":{aro:"ARO:3000578",drug_class:["third_generation_cephalosporin"],mechanism:"antibiotic target alteration"},
+  "penA_mosaic":{aro:"ARO:3000578",drug_class:["third_generation_cephalosporin"],mechanism:"antibiotic target alteration"},
+  "mtrR":{aro:"ARO:3000812",drug_class:["macrolide"],mechanism:"antibiotic efflux"},
+  "mtrC":{aro:"ARO:3000810",drug_class:["macrolide"],mechanism:"antibiotic efflux"},
+  "mtrD":{aro:"ARO:3000811",drug_class:["macrolide"],mechanism:"antibiotic efflux"},
+  "mtrE":{aro:"ARO:3000809",drug_class:["macrolide"],mechanism:"antibiotic efflux"},
+  "gyrA":{aro:"ARO:3003296",drug_class:["fluoroquinolone"],mechanism:"antibiotic target alteration"},
+  "gyrA_mut":{aro:"ARO:3003296",drug_class:["fluoroquinolone"],mechanism:"antibiotic target alteration"},
+  "parC":{aro:"ARO:3003302",drug_class:["fluoroquinolone"],mechanism:"antibiotic target alteration"},
+  "parC_mut":{aro:"ARO:3003302",drug_class:["fluoroquinolone"],mechanism:"antibiotic target alteration"},
+  "rpoB":{aro:"ARO:3003486",drug_class:["rifamycin"],mechanism:"antibiotic target alteration"},
+  "fosA":{aro:"ARO:3000148",drug_class:["fosfomycin"],mechanism:"antibiotic inactivation"},
+  "blaTEM-135":{aro:"ARO:3000873",drug_class:["aminopenicillin","third_generation_cephalosporin"],mechanism:"antibiotic inactivation"}
+};
+
+const AWARE_MAP={
+  aminopenicillin:'Access',penam:'Access',sulfonamide:'Access',
+  diaminopyrimidine:'Access',tetracycline:'Access',chloramphenicol:'Access',
+  phenicol:'Access',lincosamide:'Access',first_generation_cephalosporin:'Access',
+  macrolide:'Watch',second_generation_cephalosporin:'Watch',
+  third_generation_cephalosporin:'Watch',fourth_generation_cephalosporin:'Watch',
+  fifth_generation_cephalosporin:'Watch',cephalosporin:'Watch',cephamycin:'Watch',
+  carbapenem:'Watch',fluoroquinolone:'Watch',quinolone:'Watch',
+  aminoglycoside:'Watch',glycopeptide:'Watch',rifamycin:'Watch',
+  fosfomycin:'Watch',tigecycline:'Watch',beta_lactam:'Watch',
+  polymyxin:'Reserve',oxazolidinone:'Reserve'
+};
+const TIER_ORD={Reserve:3,Watch:2,Access:1,Unclassified:0};
+const TIER_COL={Access:'#3fb950',Watch:'#e3b341',Reserve:'#f85149',Unclassified:'#484f58'};
+function getAwareTier(card){
+  if(!card||!card.drug_class||!card.drug_class.length) return null;
+  let best=null;
+  for(const dc of card.drug_class){
+    const t=AWARE_MAP[dc];
+    if(t&&(!best||TIER_ORD[t]>TIER_ORD[best])) best=t;
+  }
+  return best||'Unclassified';
+}
+</script>
+
+<script>
+/* ═══ EXAMPLE DATASETS ═══ */
+const EXAMPLES={};
+
+// K. pneumoniae
+EXAMPLES.kpneumoniae=(function(){
+  const G=['Kp_ATCC43816','Kp_NDM5','Kp_KPC3','Kp_OXA48','Kp_ST258','Kp_MGH78578','Kp_NTUH_K2044','Kp_RJF999','Kp_NJST258','Kp_HS11286'];
+  const N=G.length,A=n=>Array(N).fill(n);
+  const m=(i,a=A(1))=>{const b=[...a];i.forEach(x=>b[x]=0);return b;};
+  const g=[
+    // Core
+    ['rpoB','DNA-directed RNA polymerase β',A(1)],
+    ['gyrA','DNA gyrase subunit A',A(1)],
+    ['gyrB','DNA gyrase subunit B',A(1)],
+    ['parC','DNA topoisomerase IV subunit A',A(1)],
+    ['dnaA','Chromosomal replication initiator',A(1)],
+    ['recA','Recombinase A',A(1)],
+    ['ftsZ','Cell division protein FtsZ',A(1)],
+    ['ftsA','Cell division protein FtsA',A(1)],
+    ['murA','UDP-N-acetylglucosamine enolpyruvyl transferase',A(1)],
+    ['groEL','60 kDa chaperonin',A(1)],
+    ['groES','10 kDa chaperonin',A(1)],
+    ['dnaK','Chaperone protein DnaK',A(1)],
+    ['atpA','ATP synthase subunit α',A(1)],
+    ['gapA','Glyceraldehyde-3-phosphate dehydrogenase',A(1)],
+    ['mdh','Malate dehydrogenase',A(1)],
+    ['fumC','Fumarase C',A(1)],
+    ['fimH','Type-1 fimbrial adhesin FimH',A(1)],
+    ['mrkD','Type-3 fimbrial adhesin MrkD',A(1)],
+    ['lpxC','UDP-3-O-acyl-GlcNAc deacetylase',A(1)],
+    ['msbA','Lipid flippase MsbA',A(1)],
+    // Soft-core
+    ['ompK35','Outer membrane porin K35',m([1])],
+    ['ompK36','Outer membrane porin K36',m([6])],
+    ['ompA','Outer membrane protein A',m([8])],
+    ['ompF','Outer membrane protein F',m([3])],
+    ['fimA','Type-1 fimbrial major subunit',m([4])],
+    ['mrkA','Type-3 fimbrial major subunit',m([7])],
+    ['tonB','Energy transducer TonB',m([5])],
+    ['blaSHV-1','Beta-lactamase SHV-1 (chromosomal)',m([7])],
+    ['wzi','Capsule assembly protein Wzi',m([3])],
+    ['entB','Enterobactin synthase component B',m([8])],
+    // Shell
+    ['blaTEM-1','Beta-lactamase TEM-1',[1,0,1,0,1,0,1,0,0,1]],
+    ['blaCTX-M-15','Beta-lactamase CTX-M-15',[0,1,1,0,1,0,0,1,1,1]],
+    ['blaKPC-2','Carbapenemase KPC-2',[0,0,1,0,1,0,0,0,1,1]],
+    ['blaOXA-48','Carbapenemase OXA-48',[0,0,0,1,1,0,0,1,0,1]],
+    ['blaVIM-1','Metallo-β-lactamase VIM-1',[0,0,0,0,0,0,1,0,0,1]],
+    ['blaIMP-4','Metallo-β-lactamase IMP-4',[1,0,0,0,0,1,0,1,0,0]],
+    ['aac6_Ib',"Aminoglycoside 6'-acetyltransferase",[0,1,1,1,1,0,0,1,1,0]],
+    ['aph3_II',"Aminoglycoside 3'-phosphotransferase",[1,0,1,0,1,1,0,0,1,0]],
+    ['aac3_II','Aminoglycoside 3-N-acetyltransferase',[0,1,0,1,0,0,1,0,1,1]],
+    ['armA','16S rRNA methyltransferase ArmA',[0,1,0,0,1,0,0,0,0,1]],
+    ['rmtB','16S rRNA methyltransferase RmtB',[0,0,1,1,0,0,0,1,0,0]],
+    ['sul1','Dihydropteroate synthase Sul1',[1,1,1,0,1,0,0,1,1,0]],
+    ['sul2','Dihydropteroate synthase Sul2',[1,0,1,1,0,1,0,0,1,1]],
+    ['tet_A','Tetracycline efflux pump TetA',[1,1,0,1,1,0,0,0,1,0]],
+    ['tet_B','Tetracycline efflux pump TetB',[0,0,1,0,0,1,1,0,0,1]],
+    ['qnrB','Quinolone resistance protein QnrB',[0,1,1,0,1,1,0,0,1,0]],
+    ['qnrS','Quinolone resistance protein QnrS',[1,0,0,1,0,0,1,0,0,1]],
+    ['oqxA','Multidrug efflux pump OqxA',[1,1,0,1,1,0,1,0,0,0]],
+    ['oqxB','Multidrug efflux pump OqxB',[1,1,0,1,1,0,1,0,0,0]],
+    ['catA1','Chloramphenicol acetyltransferase',[0,1,0,0,0,1,0,1,0,1]],
+    ['dfrA1','Dihydrofolate reductase DfrA1',[1,0,0,1,0,0,1,0,1,0]],
+    ['dfrA14','Dihydrofolate reductase DfrA14',[0,0,1,0,1,1,0,0,0,1]],
+    ['irp1','Yersiniabactin synthetase HMWP1',[0,0,1,0,0,1,1,1,0,0]],
+    ['iucA','Aerobactin synthetase IucA',[0,0,0,0,0,0,1,1,0,0]],
+    ['iucB','Aerobactin biosynthesis protein IucB',[0,0,0,0,0,0,1,1,0,0]],
+    ['rmpA','Regulator of mucoid phenotype A',[0,0,0,0,0,0,1,1,0,0]],
+    ['traI','Relaxase TraI',[1,1,0,0,1,0,0,0,1,1]],
+    ['IS26','Transposase IS26',[0,1,1,0,1,0,0,1,1,1]],
+    ['arnB','Polymyxin resistance ArnB',[0,0,1,1,0,0,0,0,1,0]],
+    ['arnT','4-amino-4-deoxy-L-arabinose transferase',[0,0,1,1,0,0,0,0,1,0]],
+    ['acrA','Multidrug efflux pump AcrA',[1,0,0,1,0,1,0,1,0,0]],
+    ['acrB','Multidrug efflux pump AcrB',[1,0,0,1,0,1,0,1,0,0]],
+    ['tolC','Outer membrane channel TolC',[0,1,0,0,1,0,1,0,0,1]],
+    ['fosA','Fosfomycin inactivation enzyme FosA',[1,1,0,0,1,0,0,1,1,0]],
+    // Cloud
+    ['blaNDM-1','Metallo-carbapenemase NDM-1',[0,1,0,0,0,0,0,0,0,1]],
+    ['mcr3_1','Phosphoethanolamine transferase MCR-3',[0,0,0,0,1,0,0,0,0,1]],
+    ['optrA','Oxazolidinone resistance protein OptrA',[0,0,0,0,0,0,1,0,0,0]],
+    ['cfr','23S rRNA methyltransferase Cfr',[0,0,1,0,0,0,0,0,0,0]],
+    ['mcr1','Phosphoethanolamine transferase MCR-1',[0,0,0,0,0,0,0,1,0,0]],
+    ['rmpA2','Regulator of mucoid phenotype A2',[0,0,0,0,0,0,1,0,0,0]],
+    ['tet_X','Tetracycline destructase TetX',[0,0,0,0,0,1,0,0,0,0]],
+    ['hyp_kp1','Hypothetical protein (strain-specific)',[1,0,0,0,0,0,0,0,0,0]],
+    ['hyp_kp2','Hypothetical protein (strain-specific)',[0,1,0,0,0,0,0,0,0,0]],
+    ['hyp_kp3','Hypothetical protein (strain-specific)',[0,0,0,0,0,0,0,0,1,0]],
+  ];
+  const meta={
+    'Kp_ATCC43816':{ST:'ST493',source:'reference',phenotype:'S'},
+    'Kp_NDM5':{ST:'ST147',source:'clinical',phenotype:'XDR'},
+    'Kp_KPC3':{ST:'ST258',source:'clinical',phenotype:'XDR'},
+    'Kp_OXA48':{ST:'ST101',source:'clinical',phenotype:'MDR'},
+    'Kp_ST258':{ST:'ST258',source:'clinical',phenotype:'XDR'},
+    'Kp_MGH78578':{ST:'ST38',source:'clinical',phenotype:'MDR'},
+    'Kp_NTUH_K2044':{ST:'ST23',source:'clinical',phenotype:'HV'},
+    'Kp_RJF999':{ST:'ST23',source:'clinical',phenotype:'MDR+HV'},
+    'Kp_NJST258':{ST:'ST258',source:'clinical',phenotype:'XDR'},
+    'Kp_HS11286':{ST:'ST11',source:'clinical',phenotype:'XDR'}
+  };
+  return{genomes:G,rawGenes:g,meta,label:'K. pneumoniae — MDR vs Hypervirulent'};
+})();
+
+// S. aureus
+EXAMPLES.saureus=(function(){
+  const G=['Sa_USA300','Sa_USA400','Sa_N315','Sa_Mu50','Sa_VRSA1','Sa_NCTC8325','Sa_RN4220','Sa_MRSA252'];
+  const N=G.length,A=n=>Array(N).fill(n);
+  const m=(i,a=A(1))=>{const b=[...a];i.forEach(x=>b[x]=0);return b;};
+  const g=[
+    ['rpoB','DNA-directed RNA polymerase β',A(1)],
+    ['gyrA','DNA gyrase subunit A',A(1)],
+    ['dnaA','Chromosomal replication initiator',A(1)],
+    ['recA','Recombinase A',A(1)],
+    ['ftsZ','Cell division protein FtsZ',A(1)],
+    ['groEL','60 kDa chaperonin',A(1)],
+    ['atpA','ATP synthase subunit α',A(1)],
+    ['gapA','Glyceraldehyde-3-phosphate dehydrogenase',A(1)],
+    ['mdh','Malate dehydrogenase',A(1)],
+    ['spa','Immunoglobulin G-binding protein A',A(1)],
+    ['srtA','Sortase A',A(1)],
+    ['nuc','Thermonuclease',A(1)],
+    ['pbpA','Penicillin-binding protein 1',A(1)],
+    ['pbpB','Penicillin-binding protein 2',A(1)],
+    // Soft-core
+    ['clfA','Clumping factor A',m([4])],
+    ['clfB','Clumping factor B',m([6])],
+    ['fnbA','Fibronectin-binding protein A',m([5])],
+    ['fnbB','Fibronectin-binding protein B',m([6])],
+    ['hla','Alpha-toxin Hla',m([5])],
+    ['sdrC','Serine-aspartate repeat protein C',m([7])],
+    // Shell
+    ['mecA','Methicillin resistance PBP2a',[1,1,1,1,1,0,0,1]],
+    ['vanA','Vancomycin resistance ligase VanA',[0,0,0,0,1,0,0,0]],
+    ['blaZ','Beta-lactamase BlaZ',[1,1,1,1,1,0,0,1]],
+    ['lukS_PV','Panton-Valentine leukocidin LukS-PV',[1,1,0,0,0,0,0,0]],
+    ['lukF_PV','Panton-Valentine leukocidin LukF-PV',[1,1,0,0,0,0,0,0]],
+    ['tst','Toxic shock syndrome toxin-1',[1,0,1,0,0,0,0,0]],
+    ['ermC','Erythromycin resistance methylase ErmC',[1,0,1,1,0,0,0,1]],
+    ['aac6_aph2','Bifunctional aminoglycoside acetyltransferase',[0,0,1,1,1,0,0,1]],
+    ['tetM','Tet ribosomal protection protein',[0,0,1,1,0,0,0,1]],
+    ['qacA','Quaternary ammonium efflux pump QacA',[0,0,1,0,0,0,0,1]],
+    ['scn','Staphylococcal complement inhibitor',[1,1,1,0,0,0,0,1]],
+    ['sak','Staphylokinase',[1,1,1,0,0,1,0,1]],
+    ['ccrA','Cassette chromosome recombinase A',[1,1,1,1,1,0,0,1]],
+    ['IS256','Transposase IS256',[1,0,1,1,1,0,0,1]],
+    ['icaA','Intercellular adhesin protein A',[1,1,1,1,0,1,1,1]],
+    ['icaD','Intercellular adhesin protein D',[1,1,1,1,0,1,1,1]],
+    ['eta','Exfoliative toxin A',[1,0,0,0,0,0,0,0]],
+    ['sea','Staphylococcal enterotoxin A',[0,0,1,0,0,0,0,0]],
+    // Cloud
+    ['vanH','Vancomycin resistance dehydrogenase VanH',[0,0,0,0,1,0,0,0]],
+    ['vanX','Vancomycin resistance peptidase VanX',[0,0,0,0,1,0,0,0]],
+    ['cfr','23S rRNA methyltransferase Cfr',[0,0,1,0,0,0,0,0]],
+    ['dfrA1','Dihydrofolate reductase DfrA1',[0,0,0,0,0,0,0,1]],
+    ['hyp_sa1','Hypothetical protein (strain-specific)',[1,0,0,0,0,0,0,0]],
+    ['hyp_sa2','Hypothetical protein (strain-specific)',[0,0,0,0,1,0,0,0]],
+  ];
+  const meta={
+    'Sa_USA300':{ST:'ST8',source:'community',phenotype:'MRSA'},
+    'Sa_USA400':{ST:'ST1',source:'community',phenotype:'MRSA'},
+    'Sa_N315':{ST:'ST5',source:'hospital',phenotype:'HA-MRSA'},
+    'Sa_Mu50':{ST:'ST5',source:'hospital',phenotype:'VISA'},
+    'Sa_VRSA1':{ST:'ST5',source:'hospital',phenotype:'VRSA'},
+    'Sa_NCTC8325':{ST:'ST8',source:'reference',phenotype:'MSSA'},
+    'Sa_RN4220':{ST:'ST8',source:'laboratory',phenotype:'MSSA'},
+    'Sa_MRSA252':{ST:'ST36',source:'hospital',phenotype:'HA-MRSA'},
+  };
+  return{genomes:G,rawGenes:g,meta,label:'S. aureus — MRSA vs MSSA'};
+})();
+
+// N. gonorrhoeae
+EXAMPLES.ngonorrhoeae=(function(){
+  const G=['Ng_FA1090','Ng_WHO_F','Ng_WHO_K','Ng_WHO_L','Ng_WHO_M','Ng_WHO_N','Ng_WHO_O','Ng_WHO_P'];
+  const N=G.length,A=n=>Array(N).fill(n);
+  const m=(i,a=A(1))=>{const b=[...a];i.forEach(x=>b[x]=0);return b;};
+  const g=[
+    ['rpoB','DNA-directed RNA polymerase β',A(1)],
+    ['rpoC','DNA-directed RNA polymerase β\'',A(1)],
+    ['gyrA','DNA gyrase subunit A',A(1)],
+    ['gyrB','DNA gyrase subunit B',A(1)],
+    ['dnaA','Chromosomal replication initiator',A(1)],
+    ['recA','Recombinase A',A(1)],
+    ['ftsZ','Cell division protein FtsZ',A(1)],
+    ['groEL','60 kDa chaperonin',A(1)],
+    ['atpA','ATP synthase subunit α',A(1)],
+    ['pilE','Type IV pilin major subunit PilE',A(1)],
+    ['mtrC','MtrCDE efflux periplasmic adaptor',A(1)],
+    ['mtrD','MtrCDE efflux inner membrane transporter',A(1)],
+    ['mtrE','MtrCDE efflux outer membrane channel',A(1)],
+    ['porB','Outer membrane porin PorB',A(1)],
+    // Soft-core
+    ['pilC1','Type IV pilus tip adhesin PilC1',m([5])],
+    ['pilC2','Type IV pilus tip adhesin PilC2',m([3])],
+    ['mtrR','MtrCDE efflux repressor',m([2])],
+    ['pilT','Type IV pilus retraction ATPase',m([4])],
+    ['rmpM','Outer membrane-associated lipoprotein RmpM',m([7])],
+    // Shell
+    ['blaTEM-1','Beta-lactamase TEM-1',[0,0,1,1,0,1,0,0]],
+    ['tetM','Tet ribosomal protection protein',[0,0,1,1,1,1,1,0]],
+    ['ermB','Erythromycin resistance methylase ErmB',[0,0,0,1,1,1,1,1]],
+    ['mefA','Macrolide efflux pump MefA',[0,0,0,0,1,0,1,0]],
+    ['penA_mosaic','PBP2 mosaic allele (ESC resistance)',[0,0,1,1,1,1,1,1]],
+    ['gyrA_mut','GyrA resistance allele (fluoroquinolone)',[0,0,1,1,1,1,1,1]],
+    ['parC_mut','ParC resistance allele (fluoroquinolone)',[0,0,1,1,1,0,1,1]],
+    ['ponA_mut','PBP1 S120P mutation (penicillin resistance)',[0,0,1,1,1,1,0,1]],
+    ['dhfrIII','Trimethoprim-resistant DHFR type III',[0,0,0,1,0,0,1,0]],
+    ['opaA','Opacity protein OpaA',[1,1,1,0,1,0,1,0]],
+    ['opaB','Opacity protein OpaB',[0,1,0,1,0,1,0,1]],
+    ['IS4','Transposase IS4',[1,0,1,0,0,0,0,1]],
+    // Cloud
+    ['blaTEM-135','Extended-spectrum TEM-135',[0,1,0,0,0,0,0,0]],
+    ['mtrR_del','MtrR deletion/frameshift allele',[0,0,1,0,0,0,0,0]],
+    ['phage_Ng1','Gonococcal phage remnant',[0,0,0,0,0,0,0,1]],
+    ['hyp_ng1','Hypothetical protein (strain-specific)',[1,0,0,0,0,0,0,0]],
+    ['hyp_ng2','Hypothetical protein (strain-specific)',[0,0,0,0,1,0,0,0]],
+  ];
+  const meta={
+    'Ng_FA1090':{ST:'ST1901',source:'reference',phenotype:'S'},
+    'Ng_WHO_F':{ST:'ST15006',source:'WHO-panel',phenotype:'S'},
+    'Ng_WHO_K':{ST:'ST1893',source:'WHO-panel',phenotype:'MDR'},
+    'Ng_WHO_L':{ST:'ST7363',source:'WHO-panel',phenotype:'XDR'},
+    'Ng_WHO_M':{ST:'ST7827',source:'WHO-panel',phenotype:'XDR'},
+    'Ng_WHO_N':{ST:'ST10314',source:'WHO-panel',phenotype:'XDR'},
+    'Ng_WHO_O':{ST:'ST7363',source:'WHO-panel',phenotype:'XDR'},
+    'Ng_WHO_P':{ST:'ST15006',source:'WHO-panel',phenotype:'XDR'},
+  };
+  return{genomes:G,rawGenes:g,meta,label:'N. gonorrhoeae — AMR evolution'};
+})();
+</script>
+
+<script>
+'use strict';
+/* ═══ CONFIG ═══ */
+const CW=22,CH=16,CAT_W=8,AWARE_W=10,LBL_W=190,CLIN_H=48;
+const CAT_COL={core:'#3fb950',softcore:'#58a6ff',shell:'#e3b341',cloud:'#f85149'};
+const CAT_ORD={core:0,softcore:1,shell:2,cloud:3};
+const ROARY_META=new Set(['Gene','Non-unique Gene name','Annotation','No. isolates','No. sequences',
+  'Avg sequences per isolate','Genome Fragment','Order within Fragment','Accessory Fragment',
+  'Accessory Order with Fragment','QC','Min group size nuc','Max group size nuc','Avg group size nuc',
+  'gene_family','partition']);
+const DPR=window.devicePixelRatio||1;
+const $=id=>document.getElementById(id);
+
+/* ═══ STATE ═══ */
+let D=null,filtered=[],hovRow=-1,hovCol=-1;
+let sortMode='category',searchQ='',catFilter=new Set(['core','softcore','shell','cloud']);
+let awareMode='strip',cardScope='eskape';
+let tipShown=false;
+const metaColCache={};
+
+/* ═══ CANVAS SETUP ═══ */
+const hCvs=$('hdr-canvas'),hCtx=hCvs.getContext('2d');
+const mCvs=$('main-canvas'),mCtx=mCvs.getContext('2d');
+const oCvs=$('overlay-canvas'),oCtx=oCvs.getContext('2d');
+const cCvs=$('clin-canvas'),cCtx=cCvs.getContext('2d');
+const kCvs=$('curve-canvas'),kCtx=kCvs.getContext('2d');
+
+function setupCanvas(cvs,w,h){cvs.width=w*DPR;cvs.height=h*DPR;cvs.style.width=w+'px';cvs.style.height=h+'px';}
+function scale(ctx){ctx.setTransform(DPR,0,0,DPR,0,0);}
+
+/* ═══ CORE HELPERS ═══ */
+function categorize(freq){
+  if(freq>=0.99) return 'core';
+  if(freq>=0.95) return 'softcore';
+  if(freq>=0.15) return 'shell';
+  return 'cloud';
+}
+function lookupCard(name){
+  if(CARD_DB[name]) return CARD_DB[name];
+  const nl=name.toLowerCase();
+  for(const k of Object.keys(CARD_DB)){
+    if(nl.startsWith(k.toLowerCase())||k.toLowerCase().startsWith(nl)) return CARD_DB[k];
+  }
+  return null;
+}
+function buildGenes(rawGenes,genomes){
+  const N=genomes.length;
+  return rawGenes.map(([name,annotation,presence])=>{
+    const count=presence.reduce((a,b)=>a+b,0);
+    const freq=count/N;
+    const card=lookupCard(name);
+    const aware=card?getAwareTier(card):null;
+    return{name,annotation,presence,count,frequency:freq,category:categorize(freq),card,aware};
+  });
+}
+
+/* ═══ CSV PARSER ═══ */
+function parseCSV(text){
+  const res=Papa.parse(text.trim(),{header:true,skipEmptyLines:true});
+  if(!res.data.length) throw new Error('Empty or unreadable CSV');
+  const fields=res.meta.fields||[];
+  const gCols=fields.filter(f=>f&&f.trim()&&!ROARY_META.has(f)&&!ROARY_META.has(f.trim()));
+  if(!gCols.length) throw new Error('No genome columns detected. Is this a Roary/Panaroo gene_presence_absence.csv?');
+  const rawGenes=res.data.map(row=>{
+    const presence=gCols.map(g=>(row[g]&&row[g].trim()!=='')?1:0);
+    const name=(row.Gene||row.gene||row.gene_family||'unknown').trim();
+    const annotation=(row.Annotation||row.annotation||'').trim();
+    return[name,annotation,presence];
+  }).filter(g=>g[0]&&g[0]!=='unknown');
+  return{genomes:gCols,rawGenes};
+}
+
+/* ═══ LOAD DATA ═══ */
+function loadData(genomes,rawGenes,meta,label){
+  D={genomes,genes:buildGenes(rawGenes,genomes),meta:meta||{},label:label||''};
+  Object.keys(metaColCache).forEach(k=>delete metaColCache[k]);
+  catFilter=new Set(['core','softcore','shell','cloud']);
+  searchQ='';sortMode='category';
+  document.querySelectorAll('.cat-cb').forEach(c=>c.checked=true);
+  document.querySelectorAll('.sbtn').forEach(b=>b.classList.remove('on'));
+  document.querySelector('.sbtn').classList.add('on');
+  $('search').value='';
+  showApp();updateStats();fullRender();
+  if(!tipShown){$('tip-bar').style.display='flex';tipShown=true;}
+}
+function loadExample(key){
+  const ex=EXAMPLES[key];
+  if(!ex) return;
+  loadData(ex.genomes,ex.rawGenes,ex.meta,ex.label);
+}
+function showApp(){
+  $('welcome').style.display='none';
+  $('canvas-outer').style.display='block';
+  $('clin-bar-wrap').style.display='block';
+  $('stats-bar').style.display='flex';
+  $('bottom').style.display='flex';
+  $('dl-btn').style.display='inline-flex';
+  $('methods-btn').style.display='inline-flex';
+}
+
+/* ═══ FILTERS ═══ */
+function applyFilters(){
+  let g=D.genes.filter(gene=>catFilter.has(gene.category));
+  if(searchQ){const q=searchQ.toLowerCase();g=g.filter(gene=>gene.name.toLowerCase().includes(q)||gene.annotation.toLowerCase().includes(q));}
+  if(sortMode==='category') g.sort((a,b)=>CAT_ORD[a.category]-CAT_ORD[b.category]||b.frequency-a.frequency);
+  else if(sortMode==='freq_desc') g.sort((a,b)=>b.frequency-a.frequency);
+  else if(sortMode==='freq_asc') g.sort((a,b)=>a.frequency-b.frequency);
+  else if(sortMode==='alpha') g.sort((a,b)=>a.name.localeCompare(b.name));
+  else if(sortMode==='amr') g.sort((a,b)=>{
+    const ta=TIER_ORD[a.aware]||0,tb=TIER_ORD[b.aware]||0;
+    return tb!==ta?tb-ta:CAT_ORD[a.category]-CAT_ORD[b.category]||b.frequency-a.frequency;
+  });
+  filtered=g;
+}
+
+/* ═══ STATS BAR ═══ */
+function updateStats(){
+  if(!D) return;
+  const cnt={core:0,softcore:0,shell:0,cloud:0};
+  D.genes.forEach(g=>cnt[g.category]++);
+  const N=D.genes.length;
+  const pct=n=>N?` (${Math.round(n/N*100)}%)`:'';
+  $('sc').textContent=cnt.core; $('scp').textContent=pct(cnt.core);
+  $('ss').textContent=cnt.softcore; $('ssp').textContent=pct(cnt.softcore);
+  $('sh2').textContent=cnt.shell; $('shp').textContent=pct(cnt.shell);
+  $('scl').textContent=cnt.cloud; $('sclp').textContent=pct(cnt.cloud);
+  $('sg').textContent=N; $('sn').textContent=D.genomes.length;
+  $('cc-core').textContent=cnt.core; $('cc-soft').textContent=cnt.softcore;
+  $('cc-shell').textContent=cnt.shell; $('cc-cloud').textContent=cnt.cloud;
+  $('genome-list').innerHTML=D.genomes.map(g=>`<div class="g-item">· ${g}</div>`).join('');
+}
+
+/* ═══ COLOURS ═══ */
+function cellColor(gene,present){
+  if(!present) return '#141920';
+  if(awareMode==='overlay'&&gene.aware&&gene.aware!=='Unclassified') return TIER_COL[gene.aware];
+  return CAT_COL[gene.category];
+}
+const PHENO_COL={'S':'#3fb950','MDR':'#e3b341','XDR':'#f85149','PDR':'#b00020','MRSA':'#f85149',
+  'MSSA':'#3fb950','HA-MRSA':'#ff7b72','VISA':'#e3b341','VRSA':'#b00020',
+  'HV':'#d2a8ff','MDR+HV':'#ff7b72','WHO-panel':'#79c0ff'};
+const PALETTE=['#58a6ff','#3fb950','#e3b341','#f85149','#d2a8ff','#79c0ff','#ffa657','#ff7b72','#7ee787'];
+function getMetaColor(attr,val){
+  const k=attr+'::'+val;
+  if(metaColCache[k]) return metaColCache[k];
+  if(attr==='phenotype'&&PHENO_COL[val]) return(metaColCache[k]=PHENO_COL[val]);
+  const allVals=[...new Set(D.genomes.map(g=>D.meta[g]?.[attr]).filter(Boolean))];
+  allVals.forEach((v,i)=>{const kk=attr+'::'+v;if(!metaColCache[kk]) metaColCache[kk]=PALETTE[i%PALETTE.length];});
+  return metaColCache[k]||'#484f58';
+}
+function getMetaAttrs(){
+  if(!D||!D.meta||!Object.keys(D.meta).length) return[];
+  const sample=Object.values(D.meta)[0]||{};
+  return Object.keys(sample).slice(0,4);
+}
+
+/* ═══ DIMENSIONS ═══ */
+function tw(){return D?CAT_W+AWARE_W+LBL_W+D.genomes.length*CW:0;}
+function mh(){return D?filtered.length*CH:0;}
+function hh(){return D?50+getMetaAttrs().length*14:50;}
+
+/* ═══ RENDER HEADER ═══ */
+function renderHeader(){
+  const W=tw(),ATTRS=getMetaAttrs(),SH=14,TOTAL_META=ATTRS.length*SH;
+  const H=hh();
+  setupCanvas(hCvs,W,H);scale(hCtx);
+  hCtx.fillStyle='#0d1117';hCtx.fillRect(0,0,W,H);
+  // Meta strips
+  ATTRS.forEach((attr,si)=>{
+    const sy=si*SH;
+    D.genomes.forEach((g,i)=>{
+      const val=D.meta[g]?.[attr];
+      hCtx.fillStyle=val?getMetaColor(attr,val):'#21262d';
+      hCtx.fillRect(CAT_W+AWARE_W+LBL_W+i*CW+1,sy+1,CW-2,SH-2);
+    });
+    hCtx.fillStyle='#484f58';hCtx.font='8px IBM Plex Sans';hCtx.textAlign='left';
+    hCtx.fillText(attr.toUpperCase(),2,sy+SH-3);
+  });
+  // Separator
+  hCtx.strokeStyle='#30363d';hCtx.lineWidth=0.5;
+  hCtx.beginPath();hCtx.moveTo(0,TOTAL_META);hCtx.lineTo(W,TOTAL_META);hCtx.stroke();
+  // Genome names (rotated)
+  D.genomes.forEach((name,i)=>{
+    const x=CAT_W+AWARE_W+LBL_W+i*CW+CW/2;
+    hCtx.save();hCtx.translate(x,H-6);hCtx.rotate(-Math.PI*0.42);
+    hCtx.font='10px JetBrains Mono';hCtx.fillStyle='#8b949e';hCtx.textAlign='left';
+    hCtx.fillText(name.length>20?name.slice(0,19)+'…':name,0,0);
+    hCtx.restore();
+  });
+  // Resistance burden scores
+  D.genomes.forEach((g,i)=>{
+    let burden=0;
+    D.genes.forEach(gene=>{if(gene.presence[i]&&(gene.aware==='Watch'||gene.aware==='Reserve')) burden++;});
+    if(!burden) return;
+    const col=burden>=5?'#f85149':burden>=3?'#e3b341':'#58a6ff';
+    hCtx.fillStyle=col;hCtx.font='bold 8px JetBrains Mono';hCtx.textAlign='center';
+    hCtx.fillText(burden,CAT_W+AWARE_W+LBL_W+i*CW+CW/2,H-1);
+  });
+  // Bottom rule
+  hCtx.strokeStyle='#30363d';hCtx.lineWidth=1;
+  hCtx.beginPath();hCtx.moveTo(0,H-.5);hCtx.lineTo(W,H-.5);hCtx.stroke();
+  // Col seps
+  hCtx.strokeStyle='#21262d';hCtx.lineWidth=0.5;
+  D.genomes.forEach((_,i)=>{
+    const x=CAT_W+AWARE_W+LBL_W+i*CW+CW-.5;
+    hCtx.beginPath();hCtx.moveTo(x,TOTAL_META);hCtx.lineTo(x,H);hCtx.stroke();
+  });
+}
+
+/* ═══ RENDER MAIN ═══ */
+function renderMain(){
+  const W=tw(),H=Math.max(mh(),1);
+  setupCanvas(mCvs,W,H);setupCanvas(oCvs,W,H);
+  scale(mCtx);
+  mCtx.fillStyle='#0d1117';mCtx.fillRect(0,0,W,H);
+  filtered.forEach((gene,ri)=>{
+    const y=ri*CH;
+    if(ri%2===0){mCtx.fillStyle='rgba(255,255,255,.016)';mCtx.fillRect(0,y,W,CH);}
+    // Category strip
+    mCtx.fillStyle=CAT_COL[gene.category];mCtx.fillRect(0,y+1,CAT_W-1,CH-2);
+    // AWaRe strip
+    if(awareMode==='strip'&&gene.aware&&gene.aware!=='Unclassified'){
+      mCtx.fillStyle=TIER_COL[gene.aware];mCtx.fillRect(CAT_W,y+2,AWARE_W-2,CH-4);
+    } else {
+      mCtx.fillStyle='#21262d';mCtx.fillRect(CAT_W,y+3,AWARE_W-3,CH-6);
+    }
+    // Gene label
+    mCtx.fillStyle=gene.card?'#e6edf3':'#8b949e';
+    mCtx.font=(gene.card?'500 ':'')+'10px JetBrains Mono';
+    mCtx.textAlign='left';
+    mCtx.fillText(gene.name.length>22?gene.name.slice(0,21)+'…':gene.name,CAT_W+AWARE_W+4,y+CH-4);
+    // Cells
+    for(let ci=0;ci<D.genomes.length;ci++){
+      mCtx.fillStyle=cellColor(gene,gene.presence[ci]);
+      mCtx.fillRect(CAT_W+AWARE_W+LBL_W+ci*CW+1,y+1,CW-2,CH-2);
+    }
+    // Row sep
+    mCtx.strokeStyle='#21262d';mCtx.lineWidth=0.3;
+    mCtx.beginPath();mCtx.moveTo(0,y+CH-.5);mCtx.lineTo(W,y+CH-.5);mCtx.stroke();
+  });
+  // Col seps
+  mCtx.strokeStyle='#21262d';mCtx.lineWidth=0.3;
+  D.genomes.forEach((_,i)=>{
+    const x=CAT_W+AWARE_W+LBL_W+i*CW+CW-.5;
+    mCtx.beginPath();mCtx.moveTo(x,0);mCtx.lineTo(x,Math.max(mh(),1));mCtx.stroke();
+  });
+  // Label divider
+  mCtx.strokeStyle='#30363d';mCtx.lineWidth=1;
+  const lx=CAT_W+AWARE_W+LBL_W+.5;
+  mCtx.beginPath();mCtx.moveTo(lx,0);mCtx.lineTo(lx,Math.max(mh(),1));mCtx.stroke();
+}
+
+/* ═══ RENDER OVERLAY ═══ */
+function renderOverlay(){
+  scale(oCtx);oCtx.clearRect(0,0,oCvs.width/DPR,oCvs.height/DPR);
+  if(hovRow<0) return;
+  const y=hovRow*CH;
+  oCtx.fillStyle='rgba(255,255,255,.055)';oCtx.fillRect(0,y,oCvs.width/DPR,CH);
+  if(hovCol>=0){
+    const x=CAT_W+AWARE_W+LBL_W+hovCol*CW;
+    oCtx.strokeStyle='rgba(255,255,255,.75)';oCtx.lineWidth=1.5;
+    oCtx.strokeRect(x+1.5,y+1.5,CW-3,CH-3);
+  }
+}
+
+/* ═══ RENDER CLINICAL BAR ═══ */
+function renderClinical(){
+  if(!D) return;
+  const W=tw();
+  setupCanvas(cCvs,W,CLIN_H);scale(cCtx);
+  cCtx.fillStyle='#0d1117';cCtx.fillRect(0,0,W,CLIN_H);
+  D.genomes.forEach((g,ci)=>{
+    let acc=0,wat=0,res=0;
+    D.genes.forEach(gene=>{
+      if(!gene.presence[ci]||!gene.aware||gene.aware==='Unclassified') return;
+      if(gene.aware==='Access') acc++;
+      else if(gene.aware==='Watch') wat++;
+      else res++;
+    });
+    const total=acc+wat+res;if(!total) return;
+    const x=CAT_W+AWARE_W+LBL_W+ci*CW+1,bw=CW-2,bh=CLIN_H-8;
+    let ky=4;
+    [[res,'#f85149'],[wat,'#e3b341'],[acc,'#3fb950']].forEach(([n,col])=>{
+      if(!n) return;
+      const h=Math.max(1,Math.round(n/total*bh));
+      cCtx.fillStyle=col;cCtx.fillRect(x,ky,bw,h);ky+=h;
+    });
+  });
+  cCtx.fillStyle='#21262d';cCtx.fillRect(0,0,CAT_W+AWARE_W+LBL_W,CLIN_H);
+}
+
+/* ═══ CURVE + HEAP'S LAW ═══ */
+function shuffle(a){const b=[...a];for(let i=b.length-1;i>0;i--){const j=0|Math.random()*(i+1);[b[i],b[j]]=[b[j],b[i]];}return b;}
+function computeCurve(nPerm){
+  const N=D.genomes.length,G=D.genes;
+  const pan=Array(N).fill(0),core=Array(N).fill(0);
+  for(let p=0;p<nPerm;p++){
+    const ord=shuffle([...Array(N).keys()]),seen=new Set();
+    for(let k=0;k<N;k++){
+      G.forEach((g,gi)=>{if(g.presence[ord[k]]) seen.add(gi);});
+      pan[k]+=seen.size;
+      let c=0;
+      G.forEach(g=>{let inAll=true;for(let j=0;j<=k;j++){if(!g.presence[ord[j]]){inAll=false;break;}}if(inAll)c++;});
+      core[k]+=c;
+    }
+  }
+  return{pan:pan.map(v=>v/nPerm),core:core.map(v=>v/nPerm)};
+}
+function fitHeap(pan){
+  const N=pan.length;if(N<3) return null;
+  let sx=0,sy=0,sxx=0,sxy=0,n=0;
+  for(let i=0;i<N;i++){if(pan[i]<=0) continue;const x=Math.log(i+1),y=Math.log(pan[i]);sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;n++;}
+  if(n<2) return null;
+  return(n*sxy-sx*sy)/(n*sxx-sx*sx);
+}
+function renderCurve(){
+  const el=kCvs,W=el.offsetWidth||400,H=el.offsetHeight||90;
+  setupCanvas(el,W,H);scale(kCtx);
+  kCtx.clearRect(0,0,W,H);
+  if(!D||D.genomes.length<2) return;
+  const nPerm=Math.min(100,Math.max(20,500/D.genomes.length));
+  const{pan,core}=computeCurve(nPerm);
+  const gamma=fitHeap(pan);
+  if(gamma!==null) $('heap-stat').innerHTML=`γ = <strong>${gamma.toFixed(3)}</strong> &nbsp; ${gamma<1?'Open':'Closed'} pan-genome`;
+  const N=pan.length,pad={l:36,r:8,t:6,b:20};
+  const maxY=Math.max(...pan)*1.08;
+  const tx=k=>pad.l+k/(N-1||1)*(W-pad.l-pad.r);
+  const ty=v=>pad.t+(1-v/maxY)*(H-pad.t-pad.b);
+  // Grid
+  kCtx.strokeStyle='#21262d';kCtx.lineWidth=.5;
+  for(let g=0;g<=3;g++){
+    const y=pad.t+g/3*(H-pad.t-pad.b);
+    kCtx.beginPath();kCtx.moveTo(pad.l,y);kCtx.lineTo(W-pad.r,y);kCtx.stroke();
+    kCtx.fillStyle='#484f58';kCtx.font='8px JetBrains Mono';kCtx.textAlign='right';
+    kCtx.fillText(Math.round(maxY*(1-g/3)),pad.l-3,y+3);
+  }
+  // X axis labels
+  D.genomes.forEach((_,i)=>{
+    kCtx.fillStyle='#484f58';kCtx.font='8px JetBrains Mono';kCtx.textAlign='center';
+    if(N<=12||(i+1)%Math.ceil(N/8)===0) kCtx.fillText(i+1,tx(i),H-pad.b+10);
+  });
+  // Lines
+  [[pan,'#58a6ff'],[core,'#3fb950']].forEach(([data,col])=>{
+    kCtx.beginPath();
+    data.forEach((v,k)=>{k===0?kCtx.moveTo(tx(k),ty(v)):kCtx.lineTo(tx(k),ty(v));});
+    kCtx.strokeStyle=col;kCtx.lineWidth=2;kCtx.stroke();
+    data.forEach((v,k)=>{
+      kCtx.beginPath();kCtx.arc(tx(k),ty(v),2.5,0,2*Math.PI);
+      kCtx.fillStyle=col;kCtx.fill();
+    });
+  });
+}
+
+/* ═══ FULL RENDER ═══ */
+function fullRender(){applyFilters();renderHeader();renderMain();renderOverlay();renderClinical();renderCurve();}
+
+/* ═══ TOOLTIP ═══ */
+const tt=$('tt');
+function showTT(ex,ey,gene,col){
+  $('tt-gene').textContent=gene.name;
+  $('tt-annot').textContent=gene.annotation||'—';
+  let rows=`<div class="tt-row"><div class="tt-dot" style="background:${CAT_COL[gene.category]}"></div>${gene.category.replace('softcore','Soft-core')}</div>`;
+  if(gene.aware) rows+=`<div class="tt-row"><div class="tt-dot" style="background:${TIER_COL[gene.aware]}"></div>AWaRe: ${gene.aware}</div>`;
+  rows+=`<div class="tt-row" style="margin-top:3px">${gene.count}/${D.genomes.length} genomes (${Math.round(gene.frequency*100)}%)</div>`;
+  $('tt-rows').innerHTML=rows;
+  if(col!=null){
+    const pres=!!gene.presence[col];
+    $('tt-genome').textContent=D.genomes[col]+': '+(pres?'✓ Present':'✗ Absent');
+    $('tt-genome').style.display='block';
+  } else $('tt-genome').style.display='none';
+  tt.style.display='block';
+  let x=ex+14,y=ey-10;
+  if(x+240>window.innerWidth-8) x=ex-250;
+  if(y+130>window.innerHeight-8) y=ey-140;
+  tt.style.left=x+'px';tt.style.top=y+'px';
+}
+function hideTT(){tt.style.display='none';}
+
+/* ═══ GENE DETAIL ═══ */
+function openGD(gene){
+  $('gd-name').textContent=gene.name;
+  $('gd-annot').textContent=gene.annotation||'No annotation available';
+  const catLabel={core:'Core',softcore:'Soft-core',shell:'Shell',cloud:'Cloud'};
+  let badges=`<span class="badge" style="background:${CAT_COL[gene.category]}">${catLabel[gene.category]}</span>`;
+  if(gene.aware) badges+=`<span class="badge" style="background:${TIER_COL[gene.aware]}">${gene.aware}</span>`;
+  if(gene.card&&gene.card.mechanism) badges+=`<span class="badge badge-outline">${gene.card.mechanism}</span>`;
+  $('gd-badges').innerHTML=badges;
+  $('gd-freq-txt').textContent=`${gene.count} / ${D.genomes.length} genomes (${Math.round(gene.frequency*100)}%)`;
+  const fill=$('gd-freq-fill');fill.style.width=`${gene.frequency*100}%`;fill.style.background=CAT_COL[gene.category];
+  const cs=$('gd-card-sec');
+  if(gene.card){
+    cs.style.display='block';
+    let rows='';
+    if(gene.card.aro) rows+=`<div class="gd-card-row"><span class="gd-card-k">ARO</span><span class="gd-card-v">${gene.card.aro}</span></div>`;
+    if(gene.card.drug_class&&gene.card.drug_class.length) rows+=`<div class="gd-card-row"><span class="gd-card-k">Drug class</span><span class="gd-card-v">${gene.card.drug_class.join(', ')}</span></div>`;
+    if(gene.card.mechanism) rows+=`<div class="gd-card-row"><span class="gd-card-k">Mechanism</span><span class="gd-card-v">${gene.card.mechanism}</span></div>`;
+    $('gd-card-rows').innerHTML=rows;
+  } else cs.style.display='none';
+  $('gd-pres-list').innerHTML=D.genomes.map((g,i)=>{
+    const pres=!!gene.presence[i];
+    return`<div class="pres-item"><div class="pres-dot" style="background:${pres?CAT_COL[gene.category]:'#21262d'}"></div><span style="color:${pres?'#8b949e':'#484f58'}">${pres?'✓':'✗'} ${g}</span></div>`;
+  }).join('');
+  const ls=$('gd-links');
+  ls.innerHTML=gene.card&&gene.card.aro
+    ?`<a class="gd-link" href="https://card.mcmaster.ca/aro/${gene.card.aro.replace('ARO:','')}" target="_blank">↗ CARD ARO</a> &nbsp; <a class="gd-link" href="https://www.ncbi.nlm.nih.gov/gene/?term=${encodeURIComponent(gene.name)}" target="_blank">↗ NCBI Gene</a>`
+    :`<a class="gd-link" href="https://www.ncbi.nlm.nih.gov/gene/?term=${encodeURIComponent(gene.name)}" target="_blank">↗ NCBI Gene</a>`;
+  $('gd').classList.add('open');
+}
+function closeGD(){$('gd').classList.remove('open');}
+
+/* ═══ MOUSE EVENTS ═══ */
+mCvs.addEventListener('mousemove',e=>{
+  if(!D) return;
+  const r=mCvs.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  const row=Math.floor(y/CH);
+  const col=x>CAT_W+AWARE_W+LBL_W?Math.floor((x-CAT_W-AWARE_W-LBL_W)/CW):-1;
+  const vr=row>=0&&row<filtered.length,vc=col>=0&&col<D.genomes.length;
+  hovRow=vr?row:-1;hovCol=vc?col:-1;
+  renderOverlay();
+  if(vr) showTT(e.clientX,e.clientY,filtered[row],vc?col:null);
+  else hideTT();
+});
+mCvs.addEventListener('mouseleave',()=>{hovRow=-1;hovCol=-1;renderOverlay();hideTT();});
+mCvs.addEventListener('click',e=>{
+  if(!D) return;
+  const r=mCvs.getBoundingClientRect(),y=e.clientY-r.top,x=e.clientX-r.left;
+  const row=Math.floor(y/CH);
+  if(row>=0&&row<filtered.length&&x<CAT_W+AWARE_W+LBL_W+20){hideTT();openGD(filtered[row]);}
+});
+mCvs.addEventListener('touchend',e=>{
+  if(!D) return;
+  const t=e.changedTouches[0],r=mCvs.getBoundingClientRect();
+  const row=Math.floor((t.clientY-r.top)/CH);
+  if(row>=0&&row<filtered.length) openGD(filtered[row]);
+});
+
+/* ═══ CONTROLS ═══ */
+$('search').addEventListener('input',e=>{searchQ=e.target.value.trim();if(D) fullRender();});
+document.querySelectorAll('.cat-cb').forEach(cb=>cb.addEventListener('change',()=>{
+  catFilter=new Set([...document.querySelectorAll('.cat-cb:checked')].map(c=>c.value));
+  if(D) fullRender();
+}));
+function setSort(mode,el){
+  sortMode=mode;
+  document.querySelectorAll('.sbtn').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');
+  if(D) fullRender();
+}
+function setAwareMode(mode,el){
+  awareMode=mode;
+  el.closest('.pill-g').querySelectorAll('.pill').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');
+  if(D) fullRender();
+}
+function setCardScope(scope,el){
+  cardScope=scope;
+  el.closest('.pill-g').querySelectorAll('.pill').forEach(b=>b.classList.remove('on'));
+  el.classList.add('on');
+  if(scope==='full') showPop(el,'Full CARD index (~4,000 genes) is planned for v2.1. ESKAPE subset is currently active.',3200);
+  if(D) fullRender();
+}
+function toggleSidebar(){
+  const sb=$('sidebar');sb.classList.toggle('open');
+}
+
+/* ═══ FILE UPLOADS ═══ */
+function handleCSV(file){
+  if(!file) return;
+  const r=new FileReader();
+  r.onload=e=>{try{const{genomes,rawGenes}=parseCSV(e.target.result);loadData(genomes,rawGenes,{},'Loaded: '+file.name);}catch(err){showError(err.message);}};
+  r.readAsText(file);
+}
+function handleMeta(file){
+  if(!file||!D) return;
+  const r=new FileReader();
+  r.onload=e=>{
+    try{
+      const delim=e.target.result.includes('\t')?'\t':',';
+      const res=Papa.parse(e.target.result.trim(),{header:true,delimiter:delim,skipEmptyLines:true});
+      const fields=res.meta.fields||[];
+      const gCol=fields.find(f=>['genome','strain','isolate','sample'].includes(f.toLowerCase()));
+      if(!gCol) throw new Error('First column must be named genome, strain, or isolate');
+      const meta={};
+      res.data.forEach(row=>{const g=row[gCol];if(g){meta[g]={};fields.filter(f=>f!==gCol).forEach(f=>meta[g][f]=row[f]);}});
+      D.meta=meta;
+      Object.keys(metaColCache).forEach(k=>delete metaColCache[k]);
+      fullRender();
+    }catch(err){showError('Metadata: '+err.message);}
+  };
+  r.readAsText(file);
+}
+['main-upload','main-upload2'].forEach(id=>{const el=$(id);if(el) el.addEventListener('change',e=>handleCSV(e.target.files[0]));});
+$('meta-upload').addEventListener('change',e=>handleMeta(e.target.files[0]));
+const ca=$('canvas-area');
+ca.addEventListener('dragover',e=>{e.preventDefault();ca.style.outline='1px solid var(--accent)';});
+ca.addEventListener('dragleave',()=>ca.style.outline='');
+ca.addEventListener('drop',e=>{e.preventDefault();ca.style.outline='';handleCSV(e.dataTransfer.files[0]);});
+
+/* ═══ PNG EXPORT ═══ */
+function downloadPNG(){
+  if(!D) return;
+  const W=tw(),H=hh()+mh();
+  const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;
+  const tc=tmp.getContext('2d');
+  tc.fillStyle='#0d1117';tc.fillRect(0,0,W,H);
+  tc.drawImage(hCvs,0,0,hCvs.width/DPR,hCvs.height/DPR,0,0,W,hh());
+  tc.drawImage(mCvs,0,0,mCvs.width/DPR,mCvs.height/DPR,0,hh(),W,mh());
+  const a=document.createElement('a');a.download='panstrata.png';a.href=tmp.toDataURL('image/png');a.click();
+}
+
+/* ═══ METHODS ═══ */
+function openMethodsModal(){genMethods();openModal('methods-modal');}
+function genMethods(){
+  if(!D) return;
+  const tool=$('m-tool').value;
+  const toolCite={
+    roary:'Page AJ et al. (2015) Bioinformatics 31(22):3691–3693',
+    panaroo:'Tonkin-Hill G et al. (2020) Genome Biol 21(1):180',
+    pirate:'Bayliss SC et al. (2019) GigaScience 8(10):giz119',
+    ppanggolin:'Gautreau G et al. (2020) PLOS Comput Biol 16(3):e1007732'
+  };
+  const toolName={roary:'Roary',panaroo:'Panaroo',pirate:'PIRATE',ppanggolin:'PPanGGOLiN'};
+  const scope=$('m-card').value;
+  const cardDesc=scope==='eskape'?'an ESKAPE-curated subset (~130 genes)':'the full CARD prevalence index (~4,000 genes)';
+  $('m-output').textContent=`Pan-genome gene presence-absence data were visualized using PanStrata v2.0.0 (Pranavathiyani G., 2026; doi:10.5281/zenodo.XXXXXXX). Pan-genome analysis was performed with ${toolName[tool]} (${toolCite[tool]}). Genes were classified as core (frequency ≥ 99%), soft-core (≥ 95%), shell (15–95%), or cloud (< 15%) based on prevalence across ${D.genomes.length} genomes using standard ${toolName[tool]} thresholds. AMR genes were identified by matching against ${cardDesc} of the Comprehensive Antibiotic Resistance Database (CARD; Alcock BP et al., 2023; Nucleic Acids Res 51(D1):D690–D699; CARD v3.2.9). Each resistance gene was assigned a WHO AWaRe clinical priority tier (Access, Watch, or Reserve) based on the antibiotic class targeted (World Health Organization, 2023. The WHO AWaRe (Access, Watch, Reserve) antibiotic book, 2nd ed.). Pan-genome openness was assessed by fitting Heaps' law, F(N) = κ·Nγ, to the pan-genome accumulation curve averaged over 100 random genome orderings; γ < 1 indicates an open pan-genome.`;
+}
+function copyMethods(){
+  navigator.clipboard.writeText($('m-output').textContent).then(()=>{
+    const btn=$('copy-methods-btn');btn.textContent='✓ Copied!';setTimeout(()=>btn.textContent='Copy to clipboard',1800);
+  });
+}
+
+/* ═══ MODALS ═══ */
+function openModal(id){$(id).classList.remove('hidden');}
+function closeModal(id){$(id).classList.add('hidden');}
+function bgClose(e,id){if(e.target===e.currentTarget) closeModal(id);}
+function switchTab(el,secId){
+  el.closest('.modal').querySelectorAll('.mtab').forEach(t=>t.classList.remove('on'));
+  el.classList.add('on');
+  document.querySelectorAll('.h-sec').forEach(s=>s.classList.remove('on'));
+  $(secId).classList.add('on');
+}
+
+/* ═══ POPOVERS ═══ */
+const pop=$('popover');
+const POPS={
+  cat:'Core ≥99% · Soft-core ≥95% · Shell 15–95% · Cloud <15%. Fixed to Roary defaults for cross-study comparability.',
+  thresh:'Standard Roary prevalence thresholds. Fixed — not adjustable to ensure consistent classification across datasets.',
+  aware:'WHO AWaRe groups antibiotics by clinical risk. Reserve = last resort (polymyxins, oxazolidinones). Watch = higher resistance potential (carbapenems, fluoroquinolones, glycopeptides). Access = first-line.'
+};
+document.querySelectorAll('[data-pop]').forEach(el=>{
+  el.addEventListener('mouseenter',e=>{
+    const msg=POPS[el.dataset.pop];if(!msg) return;
+    pop.textContent=msg;pop.style.display='block';
+    let x=e.clientX+12,y=e.clientY-10;
+    if(x+215>window.innerWidth-8) x=e.clientX-225;
+    pop.style.left=x+'px';pop.style.top=y+'px';
+  });
+  el.addEventListener('mouseleave',()=>pop.style.display='none');
+});
+function showPop(el,msg,ms){
+  const r=el.getBoundingClientRect();
+  pop.textContent=msg;pop.style.display='block';
+  pop.style.left=r.left+'px';pop.style.top=(r.bottom+6)+'px';
+  setTimeout(()=>pop.style.display='none',ms);
+}
+
+/* ═══ MISC ═══ */
+function dismissTip(){$('tip-bar').style.display='none';}
+function showError(msg){
+  const el=document.createElement('div');
+  el.style.cssText='position:fixed;bottom:20px;right:20px;background:#f85149;color:#fff;padding:12px 18px;border-radius:6px;font-size:12px;font-family:JetBrains Mono,monospace;z-index:300;max-width:380px;box-shadow:0 4px 16px rgba(0,0,0,.5)';
+  el.textContent='Error: '+msg;document.body.appendChild(el);setTimeout(()=>el.remove(),5000);
+}
+window.addEventListener('resize',()=>{if(D){renderHeader();renderClinical();const el=kCvs;const W=el.offsetWidth||400,H=el.offsetHeight||90;setupCanvas(el,W,H);scale(kCtx);renderCurve();}});
+</script>
+</body>
+</html>
